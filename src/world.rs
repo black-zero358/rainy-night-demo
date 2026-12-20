@@ -215,7 +215,7 @@ impl World {
         let mut world = Self {
             models,
             dew,
-            objects: Vec::with_capacity(80000),
+            objects: Vec::with_capacity(150000),
             flights: Vec::new(),
         };
         world.street();
@@ -579,7 +579,7 @@ impl World {
             .collect();
         // Scatter from many canopies. Damp leaves collect in leeward streaks,
         // on the grass edge and in the gutter. Keep two less cluttered paths.
-        let mut put = |x: f32, z: f32, stack: f32, rng: &mut Seed| {
+        let mut put = |x: f32, z: f32, stack: f32, size: f32, rng: &mut Seed| {
             let road = x > 2.48 && x < FAR_CURB;
             let y = if road {
                 ROAD + if x < 2.63 { 0.001 } else { 0. }
@@ -621,7 +621,7 @@ impl World {
                 leaves[i],
                 vec3(x, y + stack, z),
                 a,
-                width * vec3(rng.range(0.85, 1.23), bend, 1.),
+                width * size * vec3(rng.range(0.85, 1.23), bend, 1.),
                 leaf_layer(i),
                 LEAF,
                 tint,
@@ -639,7 +639,7 @@ impl World {
             if x > 1.3 && tree_well(z) && rng.next() < 0.63 {
                 continue;
             }
-            put(x, z, 0., &mut rng);
+            put(x, z, 0., 1., &mut rng);
         }
         for _ in 0..1040 {
             let z = rng.range(-51., 51.);
@@ -657,6 +657,7 @@ impl World {
                     x + 0.23 * a.cos() * r,
                     z + 0.49 * a.sin() * r,
                     rng.range(0., 0.005) * (1. - r),
+                    1.,
                     &mut rng,
                 );
             }
@@ -668,13 +669,13 @@ impl World {
             } else {
                 rng.range(2.55, 14.)
             };
-            put(x, z, 0., &mut rng);
+            put(x, z, 0., 1., &mut rng);
         }
         // Windrows between the two lines of foot traffic.
         for _ in 0..2075 {
             let z = rng.range(-50., 50.);
             let x = 0.07 + 0.38 * (z * 0.76).sin() + rng.range(-0.34, 0.39);
-            put(x, z, rng.range(0., 0.0032), &mut rng);
+            put(x, z, rng.range(0., 0.0032), 1., &mut rng);
         }
         // Damp piles gather along the grass, around tree wells and in the
         // troughs between footsteps. Preserve the separate flight RNG.
@@ -703,7 +704,7 @@ impl World {
                     continue;
                 }
                 let stack = drift.range(0.0004, 0.0095) * (1. - 0.81 * r);
-                put(xx, zz, stack, &mut drift);
+                put(xx, zz, stack, 1., &mut drift);
             }
         }
         for _ in 0..6020 {
@@ -715,7 +716,23 @@ impl World {
             {
                 continue;
             }
-            put(x, z, drift.range(0.0, 0.0017), &mut drift);
+            put(x, z, drift.range(0.0, 0.0017), 1., &mut drift);
+        }
+        // A low, overlapping bed beneath the windrows. Jitter each cell so
+        // the brickwork shows through in short gaps instead of bare lanes.
+        let mut bed = Seed(812799);
+        let step = (WALK_END - WALK_START) / 50.;
+        for row in -710..710 {
+            for col in 0..50 {
+                let z = (row as f32 + bed.range(0.03, 0.97)) * step;
+                let x = WALK_START + (col as f32 + bed.range(0.03, 0.97)) * step;
+                if ((x + 0.19) / 0.21).powi(2) + ((z + 0.105) / 0.26).powi(2) < 1. {
+                    continue;
+                }
+                let ridge = (z * 2.3 + x * 4.1).sin() * (x * 3.7 - z).cos();
+                let height = bed.range(0., 0.0035) * (1. + 0.55 * ridge);
+                put(x, z, height, 1.28 + 0.11 * ridge, &mut bed);
+            }
         }
         // A small foreground group for the inspection camera.
         for (x, z, i, r) in [
@@ -1419,6 +1436,21 @@ pub fn write_layout(file: &mut impl std::io::Write, time: f32) -> std::io::Resul
 mod tests {
     use super::*;
     #[test]
+    fn dense_litter_spans_the_sidewalk() {
+        let world = World::new(crate::assets::geometry().unwrap());
+        // Check each metre along the walk, including the two footpaths.
+        let mut strips = [[0; 4]; 100];
+        for leaf in world.objects.iter().filter(|o| o.obj.tint.w == LEAF) {
+            let p = leaf.obj.pose;
+            if (WALK_START..WALK_END).contains(&p.x) && (-50.0..50.0).contains(&p.z) {
+                let col = (p.x - WALK_START) * 4. / (WALK_END - WALK_START);
+                strips[(p.z.floor() as i32 + 50) as usize][col as usize] += 1;
+            }
+        }
+        assert!(strips.iter().flatten().all(|&n| n >= 100));
+    }
+
+    #[test]
     fn adaptive_playback_keeps_foreground_and_restores_detail() {
         let mut scene = crate::Scene {
             time: 3.64,
@@ -1466,7 +1498,7 @@ mod tests {
                 .iter()
                 .filter(|o| o.obj.tint.w == LEAF)
                 .count()
-                > 45000
+                > 115000
         );
         assert_eq!(world.flights.len(), 84);
         for i in 0..16 {
