@@ -1,102 +1,128 @@
-# 雨夜 · Rainy Night
+# 雨夜 II · Rainy Night
 
-在铺满落叶的人行道上看两辆车驶过。近处的树干挡住车灯，影子横穿湿砖，尾灯在树干另一侧闪了一下。约 8 秒后，街道暗下来，雨声和渐远的车声仍在继续。
+![实时渲染的雨夜林荫道](docs/cover.jpg)
 
-**[在线体验 · Cloudflare Pages](https://rainy-night-demo.pages.dev/)**　打开后点击「播放原声」，建议戴耳机体验。
+沿着湿润的砖路看两辆车从林间驶过。可以停下时间，走到车灯前，蹲下看水珠和叶脉，也可以飞到对街，转身看尾灯。
 
-[![雨夜开场画面](docs/cover.jpg)](https://rainy-night-demo.pages.dev/)
+V2 使用 Rust、wgpu 和 WGSL 构建米制三维街区。Windows 和浏览器共享几何、材质、动画、相机及光照代码。原片仅用于观察构图、气氛和节奏。程序运行、模型重建、音效与预览导出都不读取原视频。
 
-## 本地运行
+## 开始体验
 
-[从源码构建](#从源码构建)后，可在 `dist/` 中找到以下文件。预览和对照视频需要另行导出。
+发行文件在 `dist/v2/`。Windows 可直接运行 `RainyNight.exe`，离线网页版可双击 `RainyNight.html`。网页版选择「进入雨夜」以启用声音。要将静态站点放到 HTTPS 服务上，使用 `web/` 中的文件。
 
-| 文件 | 用法 |
-| --- | --- |
-| Windows 单文件 `RainyNight.exe` | Windows x64 双击运行，默认播放原声 |
-| Windows 便携包 `RainyNight-Windows-x64.zip` | 解压后运行 `RainyNight.exe`，附中文操作说明 |
-| 离线网页 `RainyNight.html` | 在 Chrome 或 Edge 打开，点「播放原声」。旁边的扬声器按钮可静音进入 |
-| 有声预览 `RainyNight-preview.mp4` | 20 秒，1920 × 1080，60 帧/秒，48 kHz 立体声 |
-| 左右对照 `RainyNight-comparison.mp4` | 左侧为参考视频，右侧为程序输出，按各自第一帧对齐，共用演示的音轨 |
-| 静态站点包 `RainyNight-Web.zip` | 用于静态服务器。解压到站点根目录，Wasm 的 MIME 类型为 `application/wasm` |
+本次交付的 `RainyNight-V2.zip` 包含以上两个离线入口、可编辑模型和渲染示例。单独的 `RainyNight-Source.zip` 包含编译所需的打包素材。`RainyNight-Source-and-Assets.zip` 还包含 68 个公开输入文件，解压后可以跳过素材下载，直接校验和重新烘焙。二者均需按下文安装开发工具与依赖。
 
-双击版自带全部素材。播放时无需联网、原视频、Python、Node 或 FFmpeg。
+1. 按 **2** 贴近枫叶。约第 3～5 秒按空格暂停，按住鼠标左键转头，配合 **C + WASD** 缓慢靠近。
+2. 按 **3** 看砖缝里的倒影和涟漪。**B** 切到日景，**U** 比较干湿，**O** 切换近摄景深。
+3. 按 **V** 依次检查法线、粗糙度、深度、阴影和三角网格。线框中落叶为橙色，砖和水珠为青色。
+4. 按 **0** 恢复默认设置，按 **G** 再按 **R** 从头观看自动漫游。拖动或移动可接管镜头。
 
-## 操作
-
-移动指针可以唤出底部控制条。想看清树影，建议在 **2.4 秒**暂停。想看两辆车交错和湿砖反光，可以拖到 **3.7 至 5.2 秒**。约 **7.2 至 7.7 秒**，留意最右侧树干和地面。
+![近景枫叶、湿润砖面与弯曲表面上的水珠](docs/maple.jpg)
 
 | 操作 | 效果 |
 | --- | --- |
-| 空格、K 或单击画面 | 播放或暂停 |
-| 拖动时间轴、← / → | 定位到任意时刻，或每次前后移动一秒 |
-| M、↑ / ↓ | 切换静音，或每次调整 5% 音量 |
-| S、Tab 或滑杆图标 | 音量、雨量、雾气、车灯、曝光和手持镜头 |
-| F 或 Enter | 切换全屏 |
-| H | 隐藏或显示控制条 |
-| R 或 Home | 回到开头并播放 |
-| 滚轮、拖动 | 以指针为中心放大，放大后平移 |
-| 0 | 恢复默认画面、取景和音量，保留当前播放位置和静音状态 |
-| Esc | 收起面板、退出全屏或还原取景 |
+| 1 / 2 / 3 / 4 / 5 / 6 | 林荫道、落叶、积水、对街、反向、高处 |
+| 鼠标左键拖动，或 I J K L | 环视 |
+| W S / A D / Q E | 前后、横向、升降 |
+| Z X / 滚轮 | 横滚、视野角 |
+| Shift / C | 加速、精细移动 |
+| 空格或轻点画面 / ← → / R | 播放或暂停、前后跳一秒、从头播放 |
+| ↑ ↓ / M / F / H | 音量、静音、全屏、隐藏控件 |
+| B / U / O / G / V | 昼夜、干湿、景深、漫游、材质检查 |
+| P 或 Tab / 斜杠 | 画面和声音调节、快捷键提示 |
+| 左右方括号 | 调整来车横向位置 |
+| 0 / Esc | 恢复默认、退出当前面板或模式 |
 
-画面设置只影响本次运行。雨量调节控制可见雨滴，原始录音保持完整，可独立调节音量。
+触屏可用左下方摇杆移动、右侧加减键升降，在空白处单指拖动环视，双指捏合或张开调节视野。顶部第一项循环切换机位。控制条会在播放时淡出。
 
-## 还原方法与范围
+![通过真实三角网格检查叶片、水珠和铺砖](docs/mesh.jpg)
 
-仓库包含从实拍视频提取的贴图、镜头轨迹和立体声录音，原视频未收录。两端使用同一套 Rust、wgpu 和 WGSL。渲染器使用原片标定的**固定机位**，可以缩放和平移观察，无法绕到树后或沿街自由行走。车辆采用参数化三维车身，细节和透视与原片有差异。
+## 场景与渲染
 
-- 对齐 600 帧，利用静态纹理上的光流估算手持轨迹。中值滤波去除瞬时雨丝，提取夜景底光、地面材质、树干遮挡和不同入射角下的反射强度。镜头抖动经过平滑与减幅。
-- 每帧投影两辆车和四盏灯，计算光线经过树列时的遮挡与雾中散射。路面高光会随车灯位置移动。雨滴、树梢滴水、撞击后的飞溅和镜头光斑在 GPU 上生成。程序里没有原片视频流或逐帧图片序列。
-- 使用原片两声道录音。保留雨点、行车和轮胎压水声，将第 20 秒后的 6400 个采样帧与开头等功率交叉淡化，得到 20 秒循环。音频设备可用时用它的时钟驱动画面，无设备时仍可看画面。
-- 为了让循环从暗处自然接回第一帧，约 **17.52 秒**起让下一轮车灯逐渐靠近。这是和原片结尾最明显的时间差异。其余暗场保留了原片偏暗的曝光。
-- Windows 默认高画质。网页默认均衡档，光雾在独立网格上计算，叶片、雨滴、砖面和界面在输出分辨率合成。网页优先使用 WebGPU，可在兼容模式使用 WebGL 2。
+- **街区**。接近 200 米的长轴包含人行道、路缘、沥青车道、树池、草地、灌木、围墙、长椅、路灯、停放和行驶的车辆及两侧楼房。相机活动范围约 26 × 86 米，高度从当地表面以上约 5 厘米到 21 米。外围街景提供视线延伸。
+- **落叶**。从 6 套扫描素材提取 16 种叶形。近景沿叶缘、中脉和叶柄构网格，加入弯曲、扭转、卷边和法线，再按草带、树池及路沿分配。共 30,070 个落叶实例，其中 84 个带飘落轨迹。近处叶面另有独立水珠几何。
+- **湿地表**。9,341 块倒角砖各有单独的姿态和细微高度变化。贴图控制色彩、法线、粗糙度和积水倾向。另绘制浅水面，以深度测试区分砖、叶和水的遮挡。镜像街景参与反射，雨滴产生随时间扩散的波纹。
+- **光照**。每辆来车有两盏带深度阴影的车灯。路面、林间散射和雨丝共享遮挡判断。另计算叶片近地遮蔽、日景平行光阴影、高光、景深及色调映射。
+- **声音**。两段 CC0 雨声混成 48 kHz 立体声环境底，两辆车各有独立合成的引擎和轮胎声。相机的位置和朝向影响声像，距离变化影响传播延迟。20 秒一轮，两车经过后会有一段安静的暗场。
+- **范围**。自由相机可以穿过场景物件。建筑以外立面为主。树冠使用立体叶簇，远处减少几何细节。水面采用近似的平面反射和程序波纹，落叶运动使用预设动力学曲线。位置与尺寸依据观察估计，无法从单一镜头确定真实测量值。
 
-## 运行参数
+详见 [模型、材质和音频清单](ASSETS.md)。
 
-以下命令在项目根目录的 PowerShell 中运行。Windows 版是图形程序，批量操作用管道等待进程结束。
+![日景下的浅水，砖缝、叶片和树影之间的波纹](docs/puddle.jpg)
 
-~~~powershell
-.\dist\RainyNight.exe --time 3.75 --paused --panel
-.\dist\RainyNight.exe --backend dx12 --preset balanced --fullscreen
-.\dist\RainyNight.exe --time 2.4 --still --capture frame.png | Out-Host
-.\dist\RainyNight.exe --times 0,1.4,2.4,3.75,4.5,5.8,7.35 --capture frames | Out-Host
-.\dist\RainyNight.exe --width 2560 --height 1440 --benchmark 240 --report bench.txt | Out-Host
-.\dist\RainyNight.exe --export new-preview.mp4 --fps 60 | Out-Host
-~~~
+![升到车道上空看灯光与行道树](docs/aerial.jpg)
 
-`--still` 关闭手持晃动，`--paused` 暂停时间，`--hide-controls` 隐藏控件。`--rain`、`--fog`、`--lights` 取值 0 到 3，`--exposure` 取值 0.1 到 4，默认值均为 1。`--preset` 可选 `low`、`balanced`、`high`、`ultra`。`--benchmark` 测的是离屏吞吐率，窗口播放上限为 60 帧/秒。`--export` 需要 PATH 中的 FFmpeg，始终从 0 秒开始导出完整有声循环，已有文件不会被覆盖。
+## 构建
 
-网页也支持地址参数。`?time=3.75&motion=0&hide=1&preset=high` 打开静止对照帧。`?play=1&backend=gl` 静音自动播放兼容版。按 M 可以在用户手势后启用声音。离线用单文件 HTML，静态目录使用 localhost 或 HTTPS。
+Windows x64 需要 Rust 1.88 或更新版本、匹配的链接工具、Node.js 与 pnpm。Wasm 目标使用与 Cargo.lock 一致的 wasm-bindgen CLI。下列命令从仓库根目录运行。若工作区有本地工具链，第一行会启用它。
 
-## 从源码构建
-
-使用支持 Edition 2024 的当前稳定版 Rust、Windows 链接工具链、Node.js 20 以上、pnpm 和与锁文件匹配的 wasm-bindgen CLI。工作区内已有的隔离工具链可通过 `tools/environment.ps1` 在当前 PowerShell 会话中启用。其他电脑可用标准 Rust 和 Windows SDK。
-
-~~~powershell
+```powershell
 . .\tools\environment.ps1
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.114 --locked
 pnpm install --frozen-lockfile
 .\tools\build.ps1 -Check
-~~~
+```
 
-已安装相应组件时可跳过重复安装。`-Check` 会运行 Rust 单元测试、Clippy 和本机 Chrome 的离线网页测试，两种浏览器渲染后端各跑一整轮。使用 Edge 可先设置 `$env:BROWSER_CHANNEL='msedge'`。不带 `-Check` 只构建与打包。仅需 Windows 时运行 `cargo build --release --locked --bin RainyNight` 即可。仅需网页时运行 `pnpm run build:web`。
+`-Check` 会运行格式检查、Rust 单元测试、原生和 Wasm 的 Clippy 检查，以及 Chrome 下的 WebGPU、WebGL 2 和移动触屏测试。浏览器测试在本机环回地址运行，并在单文件测试中禁用网络。常规打包可省略 `-Check`。
 
-### 素材重建与对照
+```powershell
+cargo run --locked --release --bin RainyNight -- --view 2 --time 3.6 --paused
+pnpm run build:web
+pnpm run test:web --full
+```
 
-通常直接使用 `assets`。以下步骤用于重新标定同一原片或生成对照文件。将 `$source` 指向原片所在位置。标定点和灯光轨迹专用于这一机位，重建会更新贴图与原声。界面图集使用 Windows 上的微软雅黑与 Consolas，仅附栅格化标签。运行校验前先用程序导出 1080p60 预览。
+Windows 程序支持 Vulkan 和 Direct3D 12。画质有 `low`、`balanced`、`high`、`ultra`，Windows 默认 `high`。最低档缩小贴图并简化环境反射。浏览器默认使用均衡档，根据播放速度调整三维渲染分辨率和远景网格，暂停且停止移动后恢复细节。指定 `preset` 时固定画质，指定 `scale` 时固定内部比例。可在 HTML 或站点地址后附加参数。
 
-~~~powershell
-uv venv --python 3.12
+| 查询字符串 | 用途 |
+| --- | --- |
+| `?view=2&time=3.6&motion=0` | 以暂停状态观察叶片 |
+| `?view=3&time=4.25&day=1&hide=1` | 查看积水和树冠倒影 |
+| `?tour=1&play=1` | 静音开始漫游，点音量键开启声音 |
+| `?backend=gl&preset=low` | 强制 WebGL 2，使用较低画质 |
+| `?view=2&debug=5&time=3.6` | 查看线框 |
+
+## 截图与视频
+
+截图和模型导出均可在没有原视频的环境中完成。MP4 编码另需 PATH 中有 FFmpeg 和 libx264。导出从零秒开始，包含当前视角的完整循环立体声。选择新的输出文件名，编码器会保护已有的视频文件。
+
+```powershell
+.\dist\v2\RainyNight.exe --time 3.7 --capture street.png --preset ultra --still
+.\dist\v2\RainyNight.exe --view 2 --debug wire --capture mesh.png
+.\dist\v2\RainyNight.exe --view 3 --day --wet 1 --time 4.6 --capture puddle.png
+.\dist\v2\RainyNight.exe --camera "-0.23,0.129,0.23,9,-21.5,49" --time 4 --paused
+.\dist\v2\RainyNight.exe --tour --export tour.mp4 --fps 60 --preset ultra
+.\dist\v2\RainyNight.exe --benchmark 180 --report benchmark.txt
+```
+
+自定义相机按 X、Y、Z、偏航角、俯仰角、水平视野角排列。长度用米，角度用度。世界坐标 Y 向上，来车沿正 Z 行驶。可用 `--deep-focus` 关闭景深，`--still` 关闭手持微动。
+
+## 模型文件与再制作
+
+`RainyNight-Avenue.glb` 和 `RainyNight-Avenue.blend` 记录第 3.60 秒的场景，二者都保存六个机位。GLB 使用通用 PBR 材质和 `EXT_mesh_gpu_instancing`，需要支持该扩展的查看器。部分建筑构件做了合并，远景简化，水边界为静态近似。雨丝、车声、动态投影、实时反射与动画请在程序中体验。
+
+在 Blender 5.3.1 打开 `.blend`，时间线第 1～6 帧可切换与程序数字键对应的六个镜头，所有镜头观察同一时刻。小键盘 0 进出相机，F12 用 Cycles 渲染。贴图已内嵌，另配有车灯、薄雾和辉光。选择 `Fallen leaves`、`Dew`、`Paving` 或 `Standing water` 下的网格可编辑叶片透射、水珠、湿膜、颗粒与水波节点。离线渲染和实时着色器的颜色与反光会有差异。
+
+重新导出模型只需要仓库内的打包素材。以下步骤使用 uv 管理 Python 环境，最后一步可选。
+
+```powershell
+. .\tools\environment.ps1
+uv venv --python 3.13
 uv pip install -r tools/requirements.txt
-$source = '.\reference.mp4'
-uv run python tools/calibrate.py $source
-uv run python tools/materials.py $source
-uv run python tools/interface.py
-.\tools\build.ps1
-.\dist\RainyNight.exe --export fresh-preview.mp4 --fps 60 | Out-Host
-uv run python tools/review.py $source --preview fresh-preview.mp4 --compare fresh-comparison.mp4
-~~~
+New-Item -ItemType Directory -Force .work/v2 | Out-Null
+cargo run --locked --release --features authoring --example layout -- .work/v2/layout.bin
+uv run python tools/art/export.py
+pnpm run test:model
+uv run --isolated --python 3.13 --with bpy==5.3.1 python tools/art/blender.py
+```
 
-`tools/review.py` 对照音轨、时长、声道、循环处的画面变化和前 8 秒的平均亮度曲线。亮度曲线只衡量明暗节奏。实际构图、材质、运动轨迹和水花可直接看左右对照。
+要重新烘焙运行包中的素材，额外需要约 240 MiB 的下载缓存、FFmpeg 和 `pnpm install --frozen-lockfile` 安装的 meshoptimizer。公开素材只在这一步获取。
 
-第三方依赖信息见 `dist/THIRD_PARTY.txt`。线上演示使用 `dist/web/` 目录中的静态文件。
+```powershell
+uv run python tools/art/fetch.py
+uv run python tools/art/fetch.py --verify-only
+uv run python tools/art/bake.py
+uv run python tools/art/sound.py
+```
+
+缓存位于 `.work/sources/`。下载器会按照 [输入清单](tools/art/sources.json) 校验完整性。程序内的中文标签已预生成，只有修改标签时才需要在安装微软雅黑和 Consolas 的 Windows 机器上运行 `uv run python tools/interface.py`。

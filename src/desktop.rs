@@ -86,7 +86,7 @@ impl Desktop {
             h = (factor * h as f32).round() as u32;
         }
         let attrs = Window::default_attributes()
-            .with_title("雨夜  ·  Rainy Night")
+            .with_title("雨夜 II  ·  Rainy Night")
             .with_visible(false)
             .with_window_icon(icon)
             .with_inner_size(PhysicalSize::new(w, h))
@@ -192,7 +192,7 @@ impl Desktop {
         if self.opts.run_for.is_some_and(|v| now >= v as f64) {
             ev.exit();
         }
-        let dt = if self.player.running() {
+        let dt = if self.player.running() || self.player.moving() || self.player.scene.tour {
             1. / 60.
         } else {
             1. / 12.
@@ -223,13 +223,26 @@ impl ApplicationHandler for Desktop {
                 }
             }
             WindowEvent::Occluded(value) => self.sleeping = value && !self.opts.hidden,
-            WindowEvent::Focused(false) => self.player.cancel(),
+            WindowEvent::Focused(false) => {
+                self.player.cancel();
+                self.player.stop_motion();
+            }
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic: false,
                 ..
-            } if event.state.is_pressed() => {
+            } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    if self
+                        .player
+                        .hold(&format!("{code:?}"), event.state.is_pressed())
+                    {
+                        self.next = Instant::now();
+                        return;
+                    }
+                    if !event.state.is_pressed() {
+                        return;
+                    }
                     if event.repeat
                         && !matches!(
                             code,

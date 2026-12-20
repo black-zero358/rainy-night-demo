@@ -11,6 +11,7 @@ enum Control {
     Screen,
     Scrub,
     Slider(usize),
+    View(usize),
     Motion,
     Reset,
     Popup,
@@ -61,7 +62,16 @@ impl Layout {
             top: y - 354.,
         }
     }
-    fn hit(self, x: f32, y: f32, open: bool) -> Control {
+    fn bar(self) -> (f32, f32, f32) {
+        let w = ((self.w - 32.) / 6.).min(73.);
+        let x = if self.w < 700. {
+            (self.w - 6. * w) * 0.5
+        } else {
+            26.
+        };
+        (x, if self.h < 560. { 12. } else { 22. }, w)
+    }
+    fn hit(self, x: f32, y: f32, open: bool, help: bool) -> Control {
         if open
             && (self.panel..=self.right).contains(&x)
             && (self.top..=self.top + 312.).contains(&y)
@@ -79,6 +89,16 @@ impl Layout {
             if v > 262. {
                 return Control::Motion;
             }
+            return Control::Popup;
+        }
+        let (x0, y0, width) = self.bar();
+        if (!open || self.h > 562.)
+            && (y0..=y0 + 42.).contains(&y)
+            && (x0..x0 + 6. * width).contains(&x)
+        {
+            return Control::View(((x - x0) / width) as usize);
+        }
+        if help && (x0..=x0 + 312.).contains(&x) && (y0 + 50. ..=y0 + 326.).contains(&y) {
             return Control::Popup;
         }
         if (y - self.y).abs() <= 27.0 && (self.left..=self.right).contains(&x) {
@@ -105,12 +125,15 @@ impl Layout {
 
 pub struct Player {
     pub scene: Scene,
+    pub render_scale: f32,
     pub playing: bool,
     pub muted: bool,
     pub volume: f32,
     pub fullscreen: bool,
     pub audio_available: bool,
     pub panel: bool,
+    pub help: bool,
+    view_index: usize,
     pub hidden: bool,
     pub epoch: u32,
     layout: Layout,
@@ -123,18 +146,25 @@ pub struct Player {
     wake: f64,
     hover_time: f64,
     tick_time: Option<f64>,
+    held: u32,
+    pub stick: [f32; 2],
 }
 
 impl Player {
     pub fn new(scene: Scene) -> Self {
         Self {
             scene,
+            render_scale: 1.,
             playing: true,
             muted: false,
             volume: 1.,
             fullscreen: false,
             audio_available: true,
             panel: false,
+            help: false,
+            view_index: (1..=6)
+                .find(|&i| scene.camera == crate::scene::Camera::preset(i))
+                .unwrap_or(0),
             hidden: false,
             epoch: 0,
             layout: Layout::new(1280, 720, 1.),
@@ -147,6 +177,8 @@ impl Player {
             wake: 0.,
             hover_time: 0.,
             tick_time: None,
+            held: 0,
+            stick: [0.; 2],
         }
     }
     pub fn resize(&mut self, w: u32, h: u32, dpi: f32) {
@@ -158,10 +190,78 @@ impl Player {
             .replace(now)
             .map_or(0., |prev| (now - prev).max(0.));
         self.now = now;
+        if self.moving() {
+            self.manual();
+            self.view_index = 0;
+            let axis =
+                |a: u32, b: u32| ((self.held >> a) & 1) as f32 - ((self.held >> b) & 1) as f32;
+            let boost = if self.held & (1 << 6) != 0 {
+                3.5
+            } else if self.held & (1 << 7) != 0 {
+                0.16
+            } else {
+                1.
+            };
+            let d = glam::vec3(
+                axis(3, 2) + self.stick[0],
+                axis(4, 5),
+                axis(0, 1) + self.stick[1],
+            )
+            .clamp_length_max(1.);
+            let dt = delta.min(0.10) as f32;
+            self.scene
+                .camera
+                .travel(d * dt * 2.48 * boost, axis(8, 9) * dt);
+            self.scene
+                .camera
+                .turn(axis(11, 10) * dt * 1.3, axis(13, 12) * dt);
+            self.scene.lane = (self.scene.lane + axis(15, 14) * dt * 1.5).clamp(-0.54, 3.3);
+        }
         if self.running() {
             self.scene
                 .seek(media.unwrap_or(self.scene.time + delta as f32));
         }
+    }
+    pub fn moving(&self) -> bool {
+        self.held & !(3 << 6) != 0 || self.stick != [0.; 2]
+    }
+    fn manual(&mut self) {
+        if self.scene.tour {
+            self.scene.camera = crate::Camera::tour(self.scene.time);
+            self.scene.tour = false;
+            self.view_index = 0;
+        }
+    }
+    pub fn hold(&mut self, code: &str, on: bool) -> bool {
+        let index = match code {
+            "KeyW" => 0,
+            "KeyS" => 1,
+            "KeyA" => 2,
+            "KeyD" => 3,
+            "KeyE" => 4,
+            "KeyQ" => 5,
+            "ShiftLeft" | "ShiftRight" => 6,
+            "ControlLeft" | "ControlRight" | "KeyC" => 7,
+            "KeyZ" => 8,
+            "KeyX" => 9,
+            "KeyJ" => 10,
+            "KeyL" => 11,
+            "KeyI" => 12,
+            "KeyK" => 13,
+            "BracketLeft" => 14,
+            "BracketRight" => 15,
+            _ => return false,
+        };
+        if on {
+            self.held |= 1 << index;
+        } else {
+            self.held &= !(1 << index);
+        }
+        true
+    }
+    pub fn stop_motion(&mut self) {
+        self.held = 0;
+        self.stick = [0.; 2];
     }
     pub fn running(&self) -> bool {
         self.playing && self.drag != Control::Scrub
@@ -177,6 +277,8 @@ impl Player {
             return 0.;
         }
         if self.panel
+            || self.help
+            || self.scene.debug != 0
             || !self.playing
             || self.drag != Control::None
             || !matches!(self.over, Control::Canvas | Control::None)
@@ -207,11 +309,37 @@ impl Player {
             ..Default::default()
         };
         self.volume = 1.;
+        self.view_index = 1;
+    }
+    pub fn view(&mut self, i: usize) {
+        self.view_index = i.clamp(1, 6);
+        self.scene.view(self.view_index);
+        self.wake();
     }
     pub fn key(&mut self, code: &str) -> Action {
         self.wake();
         match code {
-            "Space" | "KeyK" => self.playing = !self.playing,
+            "Space" => self.playing = !self.playing,
+            "KeyB" => self.scene.day = !self.scene.day,
+            "KeyV" => self.scene.debug = (self.scene.debug + 1) % 6,
+            "KeyG" => {
+                if self.scene.tour {
+                    self.manual();
+                    self.view_index = 0;
+                } else {
+                    self.scene.tour = true;
+                }
+            }
+            "KeyO" => self.scene.focus = !self.scene.focus,
+            "Slash" => {
+                self.help = !self.help;
+                self.panel = false;
+                self.hidden = false;
+            }
+            "KeyU" => self.scene.wet = if self.scene.wet > 0.5 { 0. } else { 1. },
+            "Digit1" | "Digit2" | "Digit3" | "Digit4" | "Digit5" | "Digit6" => {
+                self.view((code.as_bytes()[5] - b'0') as usize)
+            }
             "ArrowLeft" => self.seek(self.scene.time - 1.),
             "ArrowRight" => self.seek(self.scene.time + 1.),
             "ArrowDown" | "ArrowUp" => {
@@ -224,24 +352,29 @@ impl Player {
                 self.playing = true;
             }
             "KeyM" => self.mute(),
-            "KeyS" | "Tab" => {
+            "KeyP" | "Tab" => {
+                self.help = false;
                 self.panel = !self.panel;
                 self.hidden = false;
             }
             "KeyF" | "Enter" => return Action::Fullscreen,
             "KeyH" => {
                 self.hidden = !self.hidden;
+                self.help = false;
                 self.panel = false;
             }
             "Digit0" => self.reset(),
             "Escape" => {
-                if self.panel {
+                if self.help {
+                    self.help = false;
+                } else if self.panel {
                     self.panel = false;
                 } else if self.fullscreen {
                     return Action::Fullscreen;
-                } else if self.scene.zoom > 1. {
-                    self.scene.pan = [0.; 2];
-                    self.scene.zoom = 1.;
+                } else if self.scene.debug != 0 {
+                    self.scene.debug = 0;
+                } else if self.scene.tour {
+                    self.manual();
                 } else {
                     self.hidden = false;
                 }
@@ -251,32 +384,11 @@ impl Player {
         Action::None
     }
     pub fn wheel(&mut self, steps: f32) {
-        let l = self.layout;
-        let old = self.scene.zoom;
-        let new = (old * (0.14 * steps).exp()).clamp(1., 2.8);
-        let delta = (1920. / l.w).min(1080. / l.h) * (1. / old - 1. / new);
-        self.scene.pan[0] += (self.pointer[0] - 0.5 * l.w) * delta;
-        self.scene.pan[1] += (self.pointer[1] - 0.5 * l.h) * delta;
-        self.scene.zoom = new;
-        self.bound_pan();
+        self.manual();
+        self.view_index = 0;
+        let c = &mut self.scene.camera;
+        c.fov = (c.fov * (-0.085 * steps).exp()).clamp(22., 102.);
         self.wake();
-    }
-    fn bound_pan(&mut self) {
-        if self.scene.zoom <= 1. {
-            self.scene.pan = [0.; 2];
-            return;
-        }
-        let dims = self.layout;
-        let mut centered = self.scene;
-        centered.motion = false;
-        let (w, h) = (
-            (dims.w * dims.scale).round() as u32,
-            (dims.h * dims.scale).round() as u32,
-        );
-        let offset = centered.framing(w, h);
-        centered.pan = [0.; 2];
-        let origin = centered.framing(w, h);
-        self.scene.pan = [offset[0] - origin[0], offset[1] - origin[1]];
     }
     pub fn pointer(&mut self, x: f32, y: f32) {
         let l = self.layout;
@@ -288,14 +400,18 @@ impl Player {
         if (next[0] - self.anchor[0]).abs() + (next[1] - self.anchor[1]).abs() > 3. {
             self.dragged = true;
         }
-        if self.drag == Control::Canvas && self.scene.zoom > 1. {
-            let pitch = (1920. / l.w).min(1080. / l.h) / self.scene.zoom;
-            self.scene.pan[0] += (self.pointer[0] - next[0]) * pitch;
-            self.scene.pan[1] += (self.pointer[1] - next[1]) * pitch;
-            self.bound_pan();
+        if self.drag == Control::Canvas && self.dragged {
+            self.manual();
+            self.view_index = 0;
+            let c = &mut self.scene.camera;
+            let sensitivity = c.fov.to_radians() / l.w.max(300.) * 1.35;
+            c.turn(
+                (next[0] - self.pointer[0]) * sensitivity,
+                (next[1] - self.pointer[1]) * sensitivity,
+            );
         }
         self.pointer = next;
-        let over = l.hit(next[0], next[1], self.panel);
+        let over = l.hit(next[0], next[1], self.panel, self.help);
         if self.over != over {
             self.hover_time = self.now;
         }
@@ -329,22 +445,30 @@ impl Player {
     pub fn down(&mut self) -> Action {
         self.wake();
         if self.hidden {
-            self.hidden = false;
+            self.drag = Control::Canvas;
+            self.dragged = false;
+            self.anchor = self.pointer;
             return Action::None;
         }
         self.anchor = self.pointer;
         self.dragged = false;
         self.drag = self
             .layout
-            .hit(self.pointer[0], self.pointer[1], self.panel);
+            .hit(self.pointer[0], self.pointer[1], self.panel, self.help);
         match self.drag {
             Control::Play => self.playing = !self.playing,
             Control::Volume => self.mute(),
-            Control::Settings => self.panel = !self.panel,
+            Control::Settings => {
+                self.help = false;
+                self.panel = !self.panel;
+            }
+            Control::View(0) => self.view(self.view_index % 6 + 1),
+            Control::View(i) => return self.key(["", "KeyB", "KeyU", "KeyV", "KeyG", "Slash"][i]),
             Control::Screen => return Action::Fullscreen,
             Control::Motion => self.scene.motion = !self.scene.motion,
             Control::Reset => self.reset(),
-            Control::Canvas if self.panel => {
+            Control::Canvas if self.panel || self.help => {
+                self.help = false;
                 self.panel = false;
                 self.drag = Control::None;
             }
@@ -354,7 +478,11 @@ impl Player {
     }
     pub fn up(&mut self) {
         if self.drag == Control::Canvas && !self.dragged {
-            self.playing = !self.playing;
+            if self.hidden {
+                self.hidden = false;
+            } else {
+                self.playing = !self.playing;
+            }
         }
         self.drag = Control::None;
         self.wake();
@@ -451,6 +579,78 @@ impl Player {
         };
         b.glass(x, y - 26., r - x, 52., 26.);
         let on = |c| self.over == c || self.drag == c;
+        let (bx, by, bw) = l.bar();
+        if !self.panel || l.h > 562. {
+            b.glass(bx, by, 6. * bw, 42., 14.);
+            let mode = self.scene.debug;
+            let labels = [
+                if self.view_index == 0 || self.scene.tour {
+                    48
+                } else {
+                    41 + self.view_index as u32
+                },
+                if self.scene.day { 50 } else { 49 },
+                if self.scene.wet > 0.5 { 51 } else { 52 },
+                53 + mode,
+                if self.scene.tour { 60 } else { 59 },
+                61,
+            ];
+            for (i, id) in labels.into_iter().enumerate() {
+                let x = bx + i as f32 * bw;
+                let hover = on(Control::View(i));
+                if hover {
+                    b.rect(x + 3., by + 4., bw - 6., 34., 10., [1., 1., 1., 0.1]);
+                }
+                let selected = i == 0
+                    || i == 3 && mode != 0
+                    || i == 4 && self.scene.tour
+                    || i == 5 && self.help;
+                if i > 0 {
+                    b.rect(x, by + 14., 1., 14., 0., [1., 1., 1., 0.15]);
+                }
+                b.sheet(
+                    x + bw * 0.5,
+                    by + 21.,
+                    id,
+                    if selected {
+                        AMBER
+                    } else if hover {
+                        TEXT
+                    } else {
+                        LIGHT
+                    },
+                );
+            }
+        }
+        if self.help {
+            let top = by + 51.;
+            b.glass(bx, top, 312., 276., 16.);
+            for (row, (a, bid)) in [
+                (63, 78),
+                (64, 79),
+                (92, 80),
+                (66, 81),
+                (67, 82),
+                (68, 83),
+                (69, 84),
+                (70, 85),
+                (71, 86),
+                (72, 87),
+                (73, 88),
+                (74, 89),
+                (75, 90),
+                (76, 91),
+                (93, 94),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let x = bx + 35. + (row / 8) as f32 * 153.;
+                let y = top + 23. + (row % 8) as f32 * 33.;
+                b.sheet(x + 8., y, a, LIGHT);
+                b.sheet(x + 81., y, bid, AMBER);
+            }
+        }
         let mut tip = None;
         let sound = self.audio_available && self.gain() > 0.;
         for (control, cx, id, label) in [
@@ -482,7 +682,7 @@ impl Player {
         ] {
             if on(control) {
                 b.rect(cx - 17., y - 17., 34., 34., 17., [1., 1., 1., 0.11]);
-                if !self.panel && self.now - self.hover_time > 0.4 {
+                if !self.panel && !self.help && self.now - self.hover_time > 0.4 {
                     tip = Some((cx, label));
                 }
             }
@@ -619,7 +819,7 @@ mod tests {
         let mut p = Player::new(Scene::default());
         p.tick(3., None);
         assert_eq!(p.visible(), 0.);
-        p.key("KeyS");
+        p.key("KeyP");
         assert!(p.controls().len() > 45);
         p.key("Escape");
         assert!(!p.panel);
@@ -627,5 +827,42 @@ mod tests {
         assert_eq!(p.gain(), 0.);
         p.key("KeyM");
         assert_eq!(p.gain(), 1.);
+    }
+
+    #[test]
+    fn manual_control_during_pause() {
+        let mut p = Player::new(Scene {
+            time: 4.6,
+            motion: false,
+            ..Default::default()
+        });
+        p.tick(0., None);
+        p.key("Space");
+        p.key("KeyG");
+        let initial = p.scene.camera_at();
+        p.hold("KeyW", true);
+        p.tick(0.1, None);
+        assert!(!p.scene.tour);
+        assert_eq!(p.scene.time, 4.6);
+        assert!(
+            p.scene
+                .camera
+                .eye
+                .abs_diff_eq(initial.eye + initial.axes().2 * 0.248, 1.0e-5)
+        );
+        p.stop_motion();
+        let old = p.scene.camera;
+        p.tick(0.3, None);
+        assert_eq!(p.scene.camera, old);
+    }
+
+    #[test]
+    fn small_screens_ignore_hidden_controls() {
+        let mut player = Player::new(Scene::default());
+        player.resize(844, 390, 1.);
+        let l = player.layout;
+        let (x, y, bw) = l.bar();
+        assert_eq!(l.hit(x + bw * 0.5, y + 20., false, false), Control::View(0));
+        assert_eq!(l.hit(x + bw * 0.5, y + 20., true, false), Control::Canvas);
     }
 }

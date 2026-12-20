@@ -1,36 +1,291 @@
-*{box-sizing:border-box}
-:root{color-scheme:dark;background:#050708;color:#f7f5eb;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
-body,html,main{width:100%;height:100%;margin:0;overflow:hidden}
-body{user-select:none;overscroll-behavior:none}
-main{position:relative;isolation:isolate;background:#050708}
-canvas{width:100%;height:100%;display:block;outline:none;touch-action:none}
-[hidden]{display:none!important}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
-button{border:0;font:inherit;cursor:pointer;color:inherit;transition:background .2s,transform .2s,box-shadow .2s;touch-action:manipulation}
-button:hover{transform:translateY(-2px)}
-button:active{transform:translateY(0)}
-button:focus-visible{outline:2px solid #edc681;outline-offset:6px}
-#intro{position:absolute;inset:0;display:flex;align-items:flex-end;background:radial-gradient(ellipse 65% 70% at 0% 90%,#020304ba,transparent 87%);cursor:pointer}
-.caption{padding:0 0 max(10vh,env(safe-area-inset-bottom)) max(7.5vw,32px,env(safe-area-inset-left));text-shadow:0 1px 24px #000}
-.overline{display:flex;align-items:center;font:500 clamp(10px,.76vw,15px)/1.2 "Segoe UI",Arial,sans-serif;letter-spacing:.36em;color:#e1c79b}
-.overline i{display:block;width:2.7em;height:1px;background:#dcbc83;margin-right:1.15em}
-h1{font:400 clamp(54px,min(7vw,12vh),120px)/1.15 "STSong","Songti SC",SimSun,serif;letter-spacing:.19em;margin:.22em 0 .46em -.025em;color:#faf7f0}
-.actions{display:flex;gap:13px;align-items:center}
-.actions button{height:46px;border-radius:26px;display:flex;align-items:center;justify-content:center}
-#start,#retry{padding:0 22px;gap:12px;background:#f1eee4;color:#131312;font-weight:600;font-size:14px;letter-spacing:.1em;box-shadow:0 4px 22px #0004}
-#start svg{width:15px;margin-left:-2px}
-#start:hover,#retry:hover{background:#fff7e4;box-shadow:0 6px 25px #0007}
-#muted{width:46px;border:1px solid #fff5;color:#e5e6e4;background:#12171c88;backdrop-filter:blur(12px)}
-#muted:hover{background:#343c44ce}
-#loading,#error,#notice{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);text-align:center}
-#loading{font-size:13px;letter-spacing:.17em;color:#b3b6b9}
-.drop{display:block;width:1px;height:48px;margin:0 auto 25px;background:linear-gradient(transparent,#e2c68a);animation:rain 1s ease-in-out infinite}
-@keyframes rain{0%{transform:translateY(-15px);opacity:0}57%{opacity:1}100%{transform:translateY(10px);opacity:0}}
-#error{width:min(88%,480px);line-height:1.6}
-#error p,#error pre{font-size:14px;color:#b4babe;white-space:pre-wrap;overflow-wrap:anywhere}
-#error pre{max-height:160px;overflow:auto}
-#retry{border-radius:24px;padding:13px 24px;margin-top:10px}
-#notice{top:13%;background:#111922e6;border-radius:18px;padding:10px 18px;font-size:13px}
-@media(max-height:480px){.caption{padding-bottom:9vh}h1{font-size:44px}.actions button{height:40px}#muted{width:40px}}
-@media(max-width:620px) and (orientation:portrait){.caption{padding-left:9vw;padding-bottom:12vh}h1{font-size:66px}}
-@media(prefers-reduced-motion:reduce){button,.drop{transition:none;animation:none}}
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: dark;
+  background: #050708;
+  color: #f7f5eb;
+  font-family: 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+}
+body,
+html,
+main {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  user-select: none;
+  overscroll-behavior: none;
+}
+main {
+  position: relative;
+  isolation: isolate;
+  background: #050708;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+[hidden] {
+  display: none !important;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(100%);
+}
+button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  transition:
+    background 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
+  touch-action: manipulation;
+}
+button:hover {
+  transform: translateY(-2px);
+}
+button:active {
+  transform: translateY(0);
+}
+button:focus-visible {
+  outline: 2px solid #edc681;
+  outline-offset: 6px;
+}
+#intro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: radial-gradient(ellipse 65% 70% at 0% 90%, #020304ba, transparent 87%);
+  cursor: pointer;
+}
+.caption {
+  padding: 0 0 max(10vh, env(safe-area-inset-bottom)) max(7.5vw, 32px, env(safe-area-inset-left));
+  text-shadow: 0 1px 24px #000;
+}
+.overline {
+  display: flex;
+  align-items: center;
+  font:
+    500 clamp(10px, 0.76vw, 15px)/1.2 'Segoe UI',
+    Arial,
+    sans-serif;
+  letter-spacing: 0.36em;
+  color: #e1c79b;
+}
+.overline i {
+  display: block;
+  width: 2.7em;
+  height: 1px;
+  background: #dcbc83;
+  margin-right: 1.15em;
+}
+h1 {
+  font:
+    400 clamp(54px, min(7vw, 12vh), 120px)/1.15 'STSong',
+    'Songti SC',
+    SimSun,
+    serif;
+  letter-spacing: 0.19em;
+  margin: 0.22em 0 0.46em -0.025em;
+  color: #faf7f0;
+}
+.actions {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.actions button {
+  height: 46px;
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#start,
+#retry {
+  padding: 0 22px;
+  gap: 12px;
+  background: #f1eee4;
+  color: #131312;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  box-shadow: 0 4px 22px #0004;
+}
+#start svg {
+  width: 15px;
+  margin-left: -2px;
+}
+#start:hover,
+#retry:hover {
+  background: #fff7e4;
+  box-shadow: 0 6px 25px #0007;
+}
+#muted {
+  width: 46px;
+  border: 1px solid #fff5;
+  color: #e5e6e4;
+  background: #12171c88;
+  backdrop-filter: blur(12px);
+}
+#muted:hover {
+  background: #343c44ce;
+}
+#loading,
+#error,
+#notice {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+#loading {
+  font-size: 13px;
+  letter-spacing: 0.17em;
+  color: #b3b6b9;
+}
+.drop {
+  display: block;
+  width: 1px;
+  height: 48px;
+  margin: 0 auto 25px;
+  background: linear-gradient(transparent, #e2c68a);
+  animation: rain 1s ease-in-out infinite;
+}
+@keyframes rain {
+  0% {
+    transform: translateY(-15px);
+    opacity: 0;
+  }
+  57% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+#error {
+  width: min(88%, 480px);
+  line-height: 1.6;
+}
+#error p,
+#error pre {
+  font-size: 14px;
+  color: #b4babe;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#error pre {
+  max-height: 160px;
+  overflow: auto;
+}
+#retry {
+  border-radius: 24px;
+  padding: 13px 24px;
+  margin-top: 10px;
+}
+#notice {
+  top: 13%;
+  background: #111922e6;
+  border-radius: 18px;
+  padding: 10px 18px;
+  font-size: 13px;
+}
+@media (max-height: 480px) {
+  .caption {
+    padding-bottom: 9vh;
+  }
+  h1 {
+    font-size: 44px;
+  }
+  .actions button {
+    height: 40px;
+  }
+  #muted {
+    width: 40px;
+  }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .caption {
+    padding-left: 9vw;
+    padding-bottom: 12vh;
+  }
+  h1 {
+    font-size: 66px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .drop {
+    transition: none;
+    animation: none;
+  }
+}
+#touch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(95px, 13vh);
+  pointer-events: none;
+  transition: opacity 0.3s;
+  display: flex;
+  gap: 10px;
+  align-items: end;
+  padding: 0 6vw;
+  z-index: 2;
+}
+#touch.fade {
+  opacity: 0.18;
+}
+#touch.blocked {
+  display: none;
+}
+#touch #stick,
+#touch button {
+  touch-action: none;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #e9e3d866;
+  background: #07111544;
+  backdrop-filter: blur(5px);
+}
+#stick {
+  height: 100px;
+  width: 100px;
+  margin-right: auto;
+}
+#stick span {
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  background: #ffedc3ad;
+  box-shadow: 0 4px 16px #06090b44;
+}
+#touch button {
+  width: 48px;
+  height: 48px;
+  color: #fff4d9;
+  font-size: 22px;
+}
+#touch button:active {
+  background: #f6dda15e;
+}
+#touch:has(button:active),
+#touch:has(#stick:active) {
+  opacity: 1;
+}

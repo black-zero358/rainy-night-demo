@@ -8,7 +8,7 @@ use rainy_night::{
 };
 use std::{env, path::PathBuf};
 
-const HELP: &str = r#"Rainy Night  |  雨夜
+const HELP: &str = r#"Rainy Night II  |  雨夜
 
   RainyNight.exe [--fullscreen] [--mute] [--paused] [--panel | --hide-controls]
   RainyNight.exe --time 3.75 --capture frame.png
@@ -19,16 +19,24 @@ const HELP: &str = r#"Rainy Night  |  雨夜
   --backend vulkan|dx12          Direct3D 12 or Vulkan
   --preset low|balanced|high|ultra
   --time SECONDS                 Position in the 20 s loop
+  --view 1..6 --day --wet 0..1 --tour
+  --camera X,Y,Z,YAW,PITCH,FOV   World position in metres, angles in degrees
+  --debug normal|rough|depth|shadow|wire
+  --lane METRES --offset SECONDS
   --still                        Disable handheld camera motion
+  --deep-focus                   Disable close-up depth of field
   --rain N --fog N --lights N    Range 0 to 3, default 1
   --exposure N                   Range 0.1 to 4, default 1
   --benchmark FRAMES             Offscreen rendering throughput
   --run-for SECONDS [--hidden]   Time-limited window test
   --report FILE                  Save benchmark or window statistics
 
-  Export creates one complete loop starting at 0 s, with the original stereo
+  Export creates one complete loop starting at 0 s, with the spatial stereo
   sound. It requires ffmpeg on PATH. Interactive playback needs no codecs.
-  Space  Play/pause     M  Mute     F  Fullscreen     S  Controls
+  Space  Play/pause     M  Mute     F  Fullscreen     P  Controls
+  WASD   Fly            Q/E Down/up  Z/X  Roll      Drag   Look around
+  1..6   Views          V  Debug    B  Day/night    U   Wet/dry
+  G      Tour           O  Focus    /  Help         C   Precision
   R      Replay         H  Hide     0  Reset          Arrows  Seek/volume"#;
 
 struct Options {
@@ -125,7 +133,46 @@ impl Options {
                         _ => return Err("Backend: vulkan | dx12".into()),
                     }
                 }
+                "--view" => {
+                    let id = value()?.parse().map_err(|_| "Invalid view")?;
+                    if !(1..=rainy_night::VIEWS).contains(&id) {
+                        return Err("View must be between 1 and 6".into());
+                    }
+                    opts.scene.view(id);
+                }
+                "--day" => opts.scene.day = true,
+                "--tour" => opts.scene.tour = true,
+                "--wet" => opts.scene.wet = number(value()?)?.clamp(0., 1.),
+                "--offset" => opts.scene.offset = number(value()?)?,
+                "--lane" => opts.scene.lane = number(value()?)?.clamp(-0.54, 3.3),
+                "--camera" => {
+                    let p = value()?
+                        .split(',')
+                        .map(|v| number(v.into()))
+                        .collect::<Result<Vec<_>>>()?;
+                    if p.len() != 6 {
+                        return Err("Need x,y,z,yaw,pitch,fov".into());
+                    }
+                    opts.scene.tour = false;
+                    let c = &mut opts.scene.camera;
+                    c.eye = glam::vec3(p[0], p[1], p[2]);
+                    c.yaw = p[3].to_radians();
+                    c.travel(glam::Vec3::ZERO, 0.);
+                    c.pitch = p[4].clamp(-89.9, 89.9).to_radians();
+                    c.fov = p[5].clamp(15., 110.);
+                }
+                "--debug" => {
+                    opts.scene.debug = match value()?.as_str() {
+                        "normal" => 1,
+                        "rough" => 2,
+                        "depth" => 3,
+                        "shadow" => 4,
+                        "wire" => 5,
+                        _ => return Err("Debug: normal | rough | depth | shadow | wire".into()),
+                    }
+                }
                 "--still" => opts.scene.motion = false,
+                "--deep-focus" => opts.scene.focus = false,
                 "--rain" => opts.scene.rain = number(value()?)?.clamp(0., 3.),
                 "--fog" => opts.scene.fog = number(value()?)?.clamp(0., 3.),
                 "--lights" => opts.scene.lights = number(value()?)?.clamp(0., 3.),

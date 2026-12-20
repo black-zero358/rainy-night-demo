@@ -58,8 +58,7 @@ impl Night {
         self.controls.hidden = true;
         self.controls.scene.time = 2.43;
         self.controls.scene.weather_time = Some(t.rem_euclid(20.));
-        self.controls.scene.zoom = 1.018;
-        self.controls.scene.pan = [3. * (t * 0.31).sin(), 1.9 * (t * 0.63).sin()];
+        self.controls.scene.camera.yaw += 0.004 * (t * 0.31).sin();
         let result = self.render();
         (self.controls.scene, self.controls.hidden) = saved;
         result
@@ -81,6 +80,9 @@ impl Night {
     }
     pub fn visible(&self) -> f32 {
         self.controls.visible()
+    }
+    pub fn popup(&self) -> bool {
+        self.controls.panel || self.controls.help
     }
     pub fn pointing(&self) -> bool {
         self.controls.pointing()
@@ -113,6 +115,18 @@ impl Night {
     pub fn key(&mut self, code: &str) -> bool {
         self.controls.key(code) == Action::Fullscreen
     }
+    pub fn hold(&mut self, code: &str, on: bool) -> bool {
+        self.controls.hold(code, on)
+    }
+    pub fn moving(&self) -> bool {
+        self.controls.moving()
+    }
+    pub fn stop_motion(&mut self) {
+        self.controls.stop_motion();
+    }
+    pub fn stick(&mut self, x: f32, y: f32) {
+        self.controls.stick = [x, y];
+    }
     pub fn wheel(&mut self, delta: f32) {
         self.controls.wheel(delta);
     }
@@ -122,6 +136,13 @@ impl Night {
         }
         let c = &mut self.controls;
         match item {
+            "scale" => c.render_scale = value.clamp(0.45, 1.),
+            "view" => c.view(value as usize),
+            "focus" => c.scene.focus = value > 0.,
+            "day" => c.scene.day = value > 0.,
+            "debug" => c.scene.debug = (value as u32).min(5),
+            "wet" => c.scene.wet = value.clamp(0., 1.),
+            "tour" => c.scene.tour = value > 0.,
             "rain" => c.scene.rain = value.clamp(0., 3.),
             "fog" => c.scene.fog = value.clamp(0., 3.),
             "lights" => c.scene.lights = value.clamp(0., 3.),
@@ -133,6 +154,19 @@ impl Night {
             "muted" => c.muted = value != 0.,
             _ => {}
         }
+    }
+    pub fn spatial(&self) -> Vec<f32> {
+        self.controls.scene.spatial().to_vec()
+    }
+    pub fn traffic(&self) -> Vec<u8> {
+        crate::TRAFFIC.to_vec()
+    }
+    pub fn camera(&self) -> Vec<f32> {
+        let c = self.controls.scene.camera_at();
+        vec![c.eye.x, c.eye.y, c.eye.z, c.yaw, c.pitch, c.roll, c.fov]
+    }
+    pub fn mode(&self) -> u32 {
+        self.controls.scene.debug
     }
     pub fn sound(&self) -> Vec<u8> {
         SOUND.to_vec()

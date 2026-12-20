@@ -30,7 +30,7 @@ struct Interface {
         opacity*=clamp(0.5-d,0.,1.);
     } else {
         let offset=vec2f(id%8.,floor(id/8.));
-        opacity*=textureSampleLevel(glyphs,atlas_sample,(offset+q.uv)/8.,0.).r;
+        opacity*=textureSampleLevel(glyphs,atlas_sample,(offset+q.uv)/vec2f(8.,12.),0.).r;
     }
     return vec4f(output_rgb(q.color.rgb),opacity);
 }

@@ -4,7 +4,7 @@ use cpal::{
     FromSample, SampleFormat, SizedSample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use rainy_night::{DURATION, Player, SOUND, render::Result};
+use rainy_night::{CHANNELS, DURATION, Player, SOUND, Scene, TRAFFIC, render::Result};
 use std::{
     sync::{
         Arc,
@@ -23,6 +23,7 @@ struct Shared {
     pending: AtomicU64,
     cursor: AtomicU64,
     healthy: AtomicBool,
+    spatial: [AtomicU32; CHANNELS],
 }
 
 impl Shared {
@@ -33,6 +34,9 @@ impl Shared {
             pending: AtomicU64::new(IDLE),
             cursor: AtomicU64::new(0),
             healthy: AtomicBool::new(true),
+            spatial: std::array::from_fn(|i| {
+                AtomicU32::new(if i == 0 { 1f32.to_bits() } else { 0 })
+            }),
         }
     }
 }
@@ -41,14 +45,70 @@ fn pcm(n: usize, ch: usize) -> f32 {
     i16::from_le_bytes([SOUND[i], SOUND[i + 1]]) as f32 / 32768.
 }
 
-#[derive(Default)]
 struct Mixer {
+    ears: [f32; CHANNELS],
     position: f64,
     amplitude: f32,
     previous: f64,
     release: f32,
 }
 
+impl Default for Mixer {
+    fn default() -> Self {
+        let mut ears = [0.; CHANNELS];
+        ears[0] = 1.;
+        Self {
+            position: 0.,
+            amplitude: 0.,
+            previous: 0.,
+            release: 0.,
+            ears,
+        }
+    }
+}
+fn emitter(pos: f64, id: usize) -> f32 {
+    let read = |p: usize| {
+        let start = p % (TRAFFIC.len() / 4) * 4 + id * 2;
+        i16::from_le_bytes([TRAFFIC[start], TRAFFIC[start + 1]]) as f32 / 32768.
+    };
+    let n = pos as usize;
+    let a = read(n);
+    a + (read(n + 1) - a) * pos.fract() as f32
+}
+fn listener(pos: f64, ears: &[f32; CHANNELS]) -> [f32; 2] {
+    let mut out = [interpolate(pos, 0) * ears[0], interpolate(pos, 1) * ears[0]];
+    for i in [0, 1] {
+        let cursor = pos + 4. * RATE - ears[3 + i * 3] as f64 * RATE;
+        let x = emitter(cursor, i);
+        out[0] += x * ears[1 + i * 3];
+        out[1] += x * ears[2 + i * 3];
+    }
+    out
+}
+pub fn soundtrack(scene: &Scene) -> Vec<u8> {
+    let mut track = Vec::with_capacity(SAMPLES * 4);
+    let mut s = *scene;
+    s.seek(0.);
+    let mut from = s.spatial();
+    // Evaluate the acoustic path at 500 Hz and interpolate the delay as
+    // well as the gain for every sample. Quantising delay adds sidebands.
+    const BLOCK: usize = 96;
+    for i in (0..SAMPLES).step_by(BLOCK) {
+        s.seek((i + BLOCK) as f32 / RATE as f32);
+        let to = s.spatial();
+        for k in 0..BLOCK {
+            let u = k as f32 / BLOCK as f32;
+            let ears = std::array::from_fn(|j| from[j] + (to[j] - from[j]) * u);
+            let sample = listener((i + k) as f64, &ears);
+            for x in sample {
+                track
+                    .extend_from_slice(&((x.clamp(-1., 1.) * 32767.).round() as i16).to_le_bytes());
+            }
+        }
+        from = to;
+    }
+    track
+}
 fn interpolate(position: f64, channel: usize) -> f32 {
     let index = position as usize % SAMPLES;
     let next = (index + 1) % SAMPLES;
@@ -64,6 +124,9 @@ impl Mixer {
         channels: usize,
         rate: f64,
     ) {
+        let spatial = std::array::from_fn::<_, CHANNELS, _>(|i| {
+            f32::from_bits(state.spatial[i].load(Ordering::Relaxed))
+        });
         let pending = state.pending.swap(IDLE, Ordering::AcqRel);
         if pending != IDLE {
             // On a seek the old playhead runs for a few more milliseconds.
@@ -71,6 +134,9 @@ impl Mixer {
             self.previous = self.position;
             self.release = self.amplitude;
             self.position = f64::from_bits(pending) * RATE;
+            if self.amplitude == 0. {
+                self.ears = spatial;
+            }
             self.amplitude = 0.;
         }
         let playing = state.play.load(Ordering::Acquire);
@@ -89,14 +155,26 @@ impl Mixer {
         let ramp = (1. - (-1. / (rate * 0.004)).exp()) as f32;
         for frame in output.chunks_exact_mut(channels) {
             self.amplitude += (target - self.amplitude) * ramp;
-            let sample = |ch| self.amplitude * interpolate(self.position, ch);
-            let (mut left, mut right) = (sample(0), sample(1));
+            for (i, a) in self.ears.iter_mut().enumerate() {
+                let diff = spatial[i] - *a;
+                let rate = if i == 3 || i == 6 {
+                    ramp * 0.12
+                } else {
+                    ramp * 0.27
+                };
+                *a += diff * rate;
+            }
+            let [mut left, mut right] =
+                listener(self.position, &self.ears).map(|x| x * self.amplitude);
             if self.release > 1e-5 {
                 self.release *= 1. - ramp;
-                left += self.release * interpolate(self.previous, 0);
-                right += self.release * interpolate(self.previous, 1);
+                let prev = listener(self.previous, &self.ears);
+                left += self.release * prev[0];
+                right += self.release * prev[1];
                 self.previous += step;
             }
+            left = left.clamp(-1., 1.);
+            right = right.clamp(-1., 1.);
             if channels == 1 {
                 frame[0] = T::from_sample(0.5 * (left + right));
             } else {
@@ -182,6 +260,9 @@ impl Audio {
         let state = &*self.state;
         if !state.healthy.load(Ordering::Acquire) {
             return None;
+        }
+        for (a, value) in state.spatial.iter().zip(player.scene.spatial()) {
+            a.store(value.to_bits(), Ordering::Relaxed);
         }
         let active = player.running();
         state.gain.store(player.gain().to_bits(), Ordering::Relaxed);

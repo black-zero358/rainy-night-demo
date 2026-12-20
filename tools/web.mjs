@@ -2,7 +2,7 @@ import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 
 const build = process.argv.includes('--compiled');
-const dir = 'dist/web';
+const dir = 'dist/v2/web';
 await mkdir(dir, { recursive:true });
 if (!build) {
   const run = (tool, args) => execFileSync(tool, args, { stdio:'inherit' });
@@ -27,5 +27,5 @@ const html=(await read('index.html'))
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>\n'+css+'\n</style>')
   .replace('<script src="rainy.js"></script>',()=>runtime+'\n<script type="application/octet-stream" id="wasm-data">'+module+'</script>')
   .replace('<script src="main.js"></script>',()=>js);
-await writeFile('dist/RainyNight.html',html);
-console.log('Web application in dist/web and offline demo in dist/RainyNight.html');
+await writeFile('dist/v2/RainyNight.html',html);
+console.log('Web application in dist/v2/web and offline demo in dist/v2/RainyNight.html');

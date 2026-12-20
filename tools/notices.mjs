@@ -22,7 +22,8 @@ for (const target of [platform, 'wasm32-unknown-unknown']) {
   }
 }
 const lines = [
-  'RAINY NIGHT / THIRD-PARTY NOTICES',
+  'RAINY NIGHT II / THIRD-PARTY NOTICES',
+  '', await readFile('ASSETS.md','utf8'), '',
   'Generated from Cargo.lock for ' + platform + ' and wasm32-unknown-unknown.',
   'This inventory includes build dependencies. Identical texts are grouped together.',
   'Package-specific notices below remain the property of the respective contributors.',
@@ -51,8 +52,8 @@ for (const [name,pkg] of packages) if (pkg.includeApache) register(apache,name);
 for (const [text,names] of blocks) {
   lines.push('', '-'.repeat(72), [...names].sort().join(', '), '-'.repeat(72), '', text, '');
 }
-await mkdir('dist/web',{recursive:true});
+await mkdir('dist/v2/web',{recursive:true});
 const output = lines.join('\n');
-await writeFile('dist/THIRD_PARTY.txt', output);
-await writeFile('dist/web/THIRD_PARTY.txt', output);
+await writeFile('dist/v2/THIRD_PARTY.txt', output);
+await writeFile('dist/v2/web/THIRD_PARTY.txt', output);
 console.log(packages.size, 'packages and', blocks.size, 'distinct notices');

@@ -1,6 +1,6 @@
 * text=auto eol=lf
 *.pcm binary
-*.f32 binary
+*.rn2 binary
 *.png binary
 *.jpg binary
 *.ico binary

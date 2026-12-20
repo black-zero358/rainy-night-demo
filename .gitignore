@@ -1,6 +1,7 @@
 /target/
 /.work/
 /.venv/
+/.ruff_cache/
 /node_modules/
 /dist/
 /artifacts/

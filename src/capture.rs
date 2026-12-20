@@ -110,7 +110,7 @@ impl<'a> Target<'a> {
         let mut audio = std::fs::File::create_new(&pcm).map_err(|e| e.to_string())?;
         let export = || -> Result<()> {
             audio
-                .write_all(&rainy_night::SOUND)
+                .write_all(&crate::audio::soundtrack(scene))
                 .map_err(|e| e.to_string())?;
             drop(audio);
             let mut cmd = Command::new("ffmpeg");

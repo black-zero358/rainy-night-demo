@@ -13,11 +13,11 @@ $existingFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     . (Join-Path $PSScriptRoot 'environment.ps1')
-    New-Item -ItemType Directory -Path 'dist' -Force | Out-Null
+    New-Item -ItemType Directory -Path 'dist/v2' -Force | Out-Null
     if ($Check) {
         Invoke-RainyNightTool 'cargo' @('fmt','--all','--','--check')
         Invoke-RainyNightTool 'cargo' @('test','--release','--locked')
-        Invoke-RainyNightTool 'cargo' @('clippy','--release','--locked','--all-targets','--','-D','warnings')
+        Invoke-RainyNightTool 'cargo' @('clippy','--release','--locked','--all-targets','--all-features','--','-D','warnings')
         Invoke-RainyNightTool 'cargo' @('clippy','--release','--locked','--lib','--target','wasm32-unknown-unknown','--','-D','warnings')
     }
     # Exclude local project and registry paths from distributed panic messages.
@@ -33,18 +33,18 @@ try {
     $flags += "--remap-path-prefix=$cargoRoot=/cargo"
     $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
     Invoke-RainyNightTool 'cargo' @('build','--locked','--release','--bin','RainyNight')
-    Copy-Item -LiteralPath 'target/release/RainyNight.exe' -Destination 'dist/RainyNight.exe'
+    Copy-Item -LiteralPath 'target/release/RainyNight.exe' -Destination 'dist/v2/RainyNight.exe'
     Invoke-RainyNightTool 'pnpm' @('run','build:web')
     Invoke-RainyNightTool 'pnpm' @('exec','node','tools/notices.mjs')
     if ($Check) {
         Invoke-RainyNightTool 'pnpm' @('run','test:web','--full')
     }
-    $windows = @('dist/RainyNight.exe', 'tools/使用说明.txt', 'dist/THIRD_PARTY.txt')
+    $windows = @('dist/v2/RainyNight.exe', 'tools/使用说明.txt', 'ASSETS.md', 'dist/v2/THIRD_PARTY.txt')
     $site = @('index.html','rain.png','rainy.js','rainy_bg.wasm','main.js','style.css','THIRD_PARTY.txt') |
-        ForEach-Object { Join-Path 'dist/web' $_ }
-    Compress-Archive -LiteralPath $windows -DestinationPath 'dist/RainyNight-Windows-x64.zip' -Force
-    Compress-Archive -LiteralPath $site -DestinationPath 'dist/RainyNight-Web.zip' -Force
-    Get-ChildItem -Path 'dist' -File | Format-Table Name, Length
+        ForEach-Object { Join-Path 'dist/v2/web' $_ }
+    Compress-Archive -LiteralPath $windows -DestinationPath 'dist/v2/RainyNight-Windows-x64.zip' -Force
+    Compress-Archive -LiteralPath $site -DestinationPath 'dist/v2/RainyNight-Web.zip' -Force
+    Get-ChildItem -Path 'dist/v2' -File | Format-Table Name, Length
 } finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $existingFlags
     Pop-Location
