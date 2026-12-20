@@ -1,0 +1,46 @@
+[package]
+name = "rainy-night"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[features]
+console = []
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "RainyNight"
+path = "src/main.rs"
+
+[dependencies]
+bytemuck = { version = "1.24", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+wgpu = { version = "27.0.1", default-features = false, features = ["std", "wgsl"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal = "0.16"
+pollster = "0.4"
+wgpu = { version = "27.0.1", default-features = false, features = ["vulkan", "dx12"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Console"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.114"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+wgpu = { version = "27.0.1", default-features = false, features = ["webgpu", "webgl"] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+opt-level = 3

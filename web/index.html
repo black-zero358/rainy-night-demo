@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050708">
+<title>雨夜 · Rainy Night</title>
+<link rel="icon" href="rain.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="viewport">
+  <canvas id="scene" tabindex="0" role="application" aria-label="雨夜实时渲染" aria-describedby="keys"></canvas>
+  <span id="keys" class="sr">空格播放或暂停，左右键快退或快进一秒，上下键调节音量。M 静音，S 调节，F 全屏，R 重播，H 隐藏控件。滚轮缩放，拖动平移，数字 0 重置。</span>
+  <section id="intro" hidden aria-label="播放方式">
+    <div class="caption">
+      <div class="overline" aria-hidden="true"><i></i>RAINY NIGHT</div>
+      <h1>雨夜</h1>
+      <div class="actions">
+        <button id="start"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 4.8c0-1.2 1.3-1.9 2.3-1.3L21 10.8a1.4 1.4 0 0 1 0 2.4L8.3 20.5c-1 .6-2.3-.1-2.3-1.3z" fill="currentColor"/></svg>播放原声</button>
+        <button id="muted" title="静音播放" aria-label="静音播放"><svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <div id="loading" role="status"><span class="drop"></span><p>正在载入雨夜</p></div>
+  <div id="error" hidden role="alert">
+    <h2>没能打开雨夜</h2>
+    <p>请启用浏览器的图形加速，或使用随附的 Windows 版。</p>
+    <pre></pre>
+    <button id="retry">切换兼容模式</button>
+  </div>
+  <div id="notice" hidden role="status"></div>
+</main>
+<script src="rainy.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

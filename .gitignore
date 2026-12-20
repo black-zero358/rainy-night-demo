@@ -1,0 +1,20 @@
+/target/
+/.work/
+/.venv/
+/node_modules/
+/dist/
+/artifacts/
+__pycache__/
+*.pyc
+*.log
+
+# Local credentials, deployment state, and video captures
+.env
+.env.*
+!.env.example
+.wrangler/
+.dev.vars
+.dev.vars.*
+*.mp4
+*.mov
+*.webm

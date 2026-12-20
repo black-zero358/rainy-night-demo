@@ -1,0 +1,14 @@
+{
+  "name": "rainy-night-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "node tools/web.mjs",
+    "test:web": "node tools/test-web.mjs"
+  },
+  "packageManager": "pnpm@10.29.3",
+  "devDependencies": {
+    "playwright": "^1.57.0",
+    "pngjs": "7.0.0"
+  }
+}
