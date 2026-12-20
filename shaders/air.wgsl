@@ -5,24 +5,63 @@
 @group(1) @binding(2) var smp:sampler;
 @group(1) @binding(3) var color:texture_2d<f32>;
 
-fn glare(p:vec3f,uv:vec2f,i:u32)->vec3f{
+struct MistVertex {
+    @builtin(position) pos:vec4f,
+    @location(0) uv:vec2f,
+    @location(1) @interpolate(flat) lamps:vec4f
+}
+fn lens_edge(u:vec2f)->f32{
+    let edge=min(u,1.-u);
+    return smoothstep(.0,.106,min(edge.x,edge.y));
+}
+// Evaluate the apparent area of each headlamp, once per full-screen
+// triangle vertex. A trunk may cover only a sliver of the emitting strip.
+// A single test at its centre would make the entire lens flare blink.
+fn lamp_coverage(i:u32)->f32{
+    let p=head(i);
+    let centre=frame.vp*vec4f(p,1.);
+    if centre.w<=.02 || p.z>=frame.eye.z {return 0.;}
+    let u=screen(centre);
+    if any(abs(u-.5)>vec2f(.62)) {return 0.;}
+    var seen=0.;
+    for(var j=0;j<5;j++){
+        for(var k=0;k<13;k++){
+            let s=(vec2f(f32(k),f32(j))-vec2f(6.,2.))/vec2f(6.5,2.5);
+            let offset=vec3f(s.x*.18,s.y*.066+.018*s.x*select(-1.,1.,i%2u==1u),0.);
+            let q=centre+frame.vp*vec4f(offset,0.);
+            if q.w<=.02 {continue;}
+            let uv=screen(q);
+            let z=length(p+offset-frame.eye.xyz);
+            let at=textureSampleLevel(color,smp,uv,0.).a;
+            seen+=lens_edge(uv)*smoothstep(z-.28,z-.055,at);
+        }
+    }
+    return seen/65.;
+}
+@vertex fn mist_vertex(@builtin(vertex_index) id:u32)->MistVertex{
+    let v=screen_triangle(id);
+    var lamps=vec4f(0.);
+    if !day() && frame.weather.z>0.{
+        for(var i=0u;i<4u;i++){lamps[i]=lamp_coverage(i);}
+    }
+    return MistVertex(v.pos,v.uv,lamps);
+}
+fn glare(p:vec3f,uv:vec2f,i:u32,visible:f32)->vec3f{
+    if visible<=0.{return vec3f(0.);}
     let q=frame.vp*vec4f(p,1.);
     if q.w<=.02{return vec3f(0.);}
     let u=screen(q);
-    if any(u<vec2f(0.))||any(u>vec2f(1.)){return vec3f(0.);}
     let d=p-frame.eye.xyz;
     let l=length(d);
-    let at=textureSampleLevel(color,smp,u,0.).a;
-    let visible=smoothstep(l-.23,l-.04,at);
     let a=sat(-d.z/l);
-    if visible==0. || a<.1 {return vec3f(0.);}
+    if a<.1 {return vec3f(0.);}
     let delta=(uv-u)*vec2f(frame.right.w,frame.up.w)*2.;
     let r=length(delta);
     let disk=exp2(-r*43.)*.32+.037*exp2(-r*7.)+.002/(.02+sq(r*7.2));
     let streak=exp2(-abs(delta.y+delta.x*.14)*225.-abs(delta.x)*14.);
     let ghost=(uv-.5)+.69*(u-.5);
     let glint=exp(-dot(ghost,ghost)*64000.);
-    return visible*lamp_color(i)*pow(a,8.)*(disk+.051*streak+glint*vec3f(.004,.065,.038))*min(2.,18./l);
+    return visible*lamp_color(i)*pow(a,8.)*(disk+.051*streak+glint*vec3f(.004,.065,.038))*min(2.7,33./l);
 }
 fn halo(p:vec3f,uv:vec2f,range:f32)->f32{
     let v=p-frame.eye.xyz;
@@ -36,11 +75,11 @@ fn halo(p:vec3f,uv:vec2f,range:f32)->f32{
     let r=length(relative);
     if r>.19 {return 0.;}
     let at=textureSampleLevel(color,smp,u,0.).a;
-    let visible=smoothstep(dist-.45,dist-.18,at);
+    let visible=smoothstep(dist-.45,dist-.18,at)*lens_edge(u);
     return visible*min(1.,11./dist)*(1.-smoothstep(range*.69,range,dist))*
         (exp2(-72.*r)+.15*exp2(-24.*r));
 }
-@fragment fn scatter(q:Quad)->@location(0) vec4f{
+@fragment fn scatter(q:MistVertex)->@location(0) vec4f{
     let z=textureSampleLevel(color,smp,q.uv,0.).a;
     if day(){return vec4f(0.,0.,0.,z);}
     let origin=frame.eye.xyz;
@@ -72,7 +111,7 @@ fn halo(p:vec3f,uv:vec2f,range:f32)->f32{
         let dir=-dot(start,d);
         let end=start+d*path;
         if max(start.z,end.z)<0. {continue;}
-        light+=glare(lamp,q.uv,id);
+        light+=glare(lamp,q.uv,id,q.lamps[id]);
         if frame.weather.y<=0. {continue;}
         let amount=lamp_color(id);
         var energy=0.;
@@ -88,13 +127,21 @@ fn halo(p:vec3f,uv:vec2f,range:f32)->f32{
             let vis=shadow_test(depths,cmp,a+lamp,id);
             let l2=dot(a,a);
             let cs=sat((dir-t)*inverseSqrt(l2+.001));
-            let phase=.39+1.54*pow(cs,5.);
-            let low=exp(-sq((a.y+.10)*2.55));
-            let spill=exp2(-.94*sq(a.x/max(.25,a.z)))*.47*low;
-            let mist=.77+2.48*low*smoothstep(2.,17.,a.z);
+            let phase=.078+.36*pow(cs,4.)+1.70*pow(cs,11.);
+            let low=exp(-sq((a.y+.19)*2.49));
+            let off_axis=a.x/max(.25,a.z);
+            let spill=exp2(-1.93*sq(off_axis))*.32*low;
+            // Near-ground spray over the traffic lanes is caught in the
+            // beams. Integrate only on the visible side of each obstacle.
+            let x=lamp.x+a.x;
+            let road=smoothstep(2.28,4.34,x)*(1.-smoothstep(10.,12.1,x));
+            let spray=road*exp2(-sq((a.y+.19)*1.41));
+            let kerb_mist=exp2(-sq((off_axis+.84)*3.9)-sq((a.y+.28)*2.94));
+            let mist=.57+2.91*low*smoothstep(3.,22.,a.z)+
+                (kerb_mist*1.29+spray*(.28+24.7*smoothstep(7.,33.,a.z)))*frame.weather.x;
             energy+=vis*phase*(illum+spill)*mist*exp(-t*.014)/(l2+3.15);
         }
-        light+=amount*energy*step_size*.54*vec3f(.56,.70,1.)*frame.weather.y;
+        light+=amount*energy*step_size*.46*vec3f(.64,.78,1.)*frame.weather.y;
     }
     return vec4f(light,z);
 }

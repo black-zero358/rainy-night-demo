@@ -1,6 +1,7 @@
 @group(1) @binding(0) var wrap:sampler;
 @group(1) @binding(1) var albedos:texture_2d_array<f32>;
 @group(1) @binding(2) var properties:texture_2d_array<f32>;
+@group(1) @binding(3) var backlit:texture_2d<f32>;
 @group(2) @binding(0) var compare_depth:sampler_comparison;
 @group(2) @binding(1) var shadows:texture_depth_2d;
 @group(2) @binding(2) var linear_sample:sampler;
@@ -11,6 +12,21 @@ fn contact_uv(xz:vec2f)->vec2f {
     let extent=mix(6.4,16.,smoothstep(.3,1.4,frame.eye.y));
     return (xz-floor(frame.eye.xz*4.)*.25)/extent+.5;
 }
+fn contact_fade(uv:vec2f)->f32{
+    return 1.-smoothstep(.40,.495,max(abs(uv.x-.5),abs(uv.y-.5)));
+}
+fn leaf_height(p:vec3f,centre:f32)->f32{
+    let surface=select(select(0.,ROAD,centre>2.48 && centre<11.64),-.017,centre< -1.42);
+    return max(0.,p.y-surface);
+}
+fn on_ground(p:vec3f,h:f32,i:u32)->vec2f{
+    if day(){return p.xz-frame.params.xz*(h/frame.params.y);}
+    let d=p-(frame.cars[i].xyz+vec3f(0.,.725,2.275));
+    return p.xz+d.xz*(h/max(.13,-d.y));
+}
+// Height along the projected ray is monotonic for light from above.
+// Reserve zero for empty texels and about 0.4 mm per step for curled leaves.
+fn encode_height(h:f32)->f32{return min(1.,.14+h*10.);}
 struct In {
     @location(0) p:vec3f, @location(1) n:vec4f, @location(2) uv:vec2f,
     @location(3) pose:vec4f, @location(4) size:vec4f, @location(5) tint:vec4f, @location(6) variant:vec4f,
@@ -64,19 +80,14 @@ fn transform_vertex(v:In)->Vertex{
     }
     var q=frame.vp*vec4f(p,1.);
     if pass_info.x==1u{q=frame.mirror*vec4f(p,1.);}
-    if pass_info.x>=2u{
+    if pass_info.x>=2u && pass_info.x<6u{
         if day(){q=frame.solar*vec4f(p,1.);}
         else{q=projector(p-head(pass_info.x-2u));}
     }
     if pass_info.x>=6u {
         var xz=p.xz;
-        let h=max(.0,p.y-select(select(0.,ROAD,v.pose.x>2.48 && v.pose.x<11.64),-.017,v.pose.x< -1.42));
         if pass_info.x>6u{
-            if day(){xz-=frame.params.xz*h/frame.params.y;}
-            else{
-                let delta=p-(frame.cars[pass_info.x-7u].xyz+vec3f(0.,.725,2.275));
-                xz+=delta.xz*h/max(.13,-delta.y);
-            }
+            xz=on_ground(p,leaf_height(p,v.pose.x),pass_info.x-7u);
         }
         q=vec4f(contact_uv(xz)*vec2f(2.,-2.)+vec2f(-1.,1.),.5,1.);
     }
@@ -107,13 +118,37 @@ fn cutout(k:i32)->bool{return k==6 || k==7 || k==8;}
 }
 @fragment fn contact(v:Vertex)->@location(0) vec4f {
     let m=textureSampleLevel(albedos,wrap,v.uv,i32(v.info.x),1.).a;
-    let h=v.world_pos.y-select(select(0.,ROAD,v.pivot.x>2.48 && v.pivot.x<11.64),-.017,v.pivot.x< -1.42);
-    let a=m*exp(-max(0.,h)*61.);
-    return vec4f(select(0.,a,pass_info.x==6u),select(0.,m,pass_info.x==7u),select(0.,m,pass_info.x==8u),1.);
+    if m<.37 {discard;}
+    let h=leaf_height(v.world_pos,v.pivot.x);
+    let z=encode_height(h);
+    // Independent MAX blending keeps contact AO, the highest blocker
+    // per car (or sun), and the overhead height of the pile in one map.
+    if pass_info.x==6u {return vec4f(m*exp(-h*54.),0.,0.,z);}
+    return select(vec4f(0.,0.,z,0.),vec4f(0.,z,0.,0.),pass_info.x==7u);
+}
+fn blocked(p:vec3f,h:f32,i:u32)->f32{
+    let uv=contact_uv(on_ground(p,h,i));
+    let fade=contact_fade(uv);
+    if fade<=0.{return 0.;}
+    let tex=textureSampleLevel(contacts,linear_sample,uv,0.);
+    let upper=select(tex.g,tex.b,i==1u);
+    let gap=upper-encode_height(h);
+    // Between two gently curved surfaces favour contact over self-shadow acne.
+    return smoothstep(.009,.046,gap)*fade;
+}
+fn leaf_occlusion(p:vec3f,centre:f32)->vec3f{
+    let h=leaf_height(p,centre);
+    if h>.08 {return vec3f(0.);}
+    let u=contact_uv(p.xz);
+    let pile=textureSampleLevel(contacts,linear_sample,u,0.);
+    let overlap=smoothstep(.016,.082,pile.a-encode_height(h))*contact_fade(u);
+    var occ=vec3f(.74*overlap,blocked(p,h,0u),0.);
+    if !day(){occ.b=blocked(p,h,1u);}
+    return occ;
 }
 fn imprint(p:vec3f)->vec3f{
     let u=contact_uv(p.xz);
-    let fade=1.-smoothstep(.40,.499,max(abs(u.x-.5),abs(u.y-.5)));
+    let fade=contact_fade(u);
     if fade<=0.{return vec3f(0.);}
     let px=1.36/vec2f(textureDimensions(contacts));
     let dc=textureSampleLevel(contacts,linear_sample,u,0.).rgb;
@@ -121,7 +156,8 @@ fn imprint(p:vec3f)->vec3f{
     let b=textureSampleLevel(contacts,linear_sample,u-px,0.).rgb;
     let c=textureSampleLevel(contacts,linear_sample,u+px*vec2f(-1,1),0.).rgb;
     let d=textureSampleLevel(contacts,linear_sample,u+px*vec2f(1,-1),0.).rgb;
-    return (dc*.28+(a+b+c+d)*.18)*fade;
+    let mask=dc*.28+(a+b+c+d)*.18;
+    return vec3f(mask.r,smoothstep(vec2f(.012),vec2f(.15),mask.gb))*fade;
 }
 @fragment fn edges(v:Vertex)->@location(0) vec4f {
     let k=i32(v.tint.w);
@@ -221,7 +257,7 @@ fn lobe(nh:f32,nv:f32,nl:f32,vh:f32,rough:f32,base:f32)->f32{
     return distribution*vis*f;
 }
 fn shade_lamp(p:vec3f,n:vec3f,eye:vec3f,albedo:vec3f,rough:f32,
-              spec:f32,trans:f32,i:u32)->vec3f{
+              spec:f32,trans:f32,through:vec3f,kind:i32,glaze:f32,i:u32)->vec3f{
     let delta=p-head(i);
     if delta.z<=.015 || delta.z>65. || abs(delta.x)>delta.z*2.08 || abs(delta.y)>.68*delta.z{return vec3f(0.);}
     var visibility=shadow_test(shadows,compare_depth,p+n*.003,i);
@@ -235,11 +271,24 @@ fn shade_lamp(p:vec3f,n:vec3f,eye:vec3f,albedo:vec3f,rough:f32,
     let nh=sat(dot(n,h));
     let vh=sat(dot(eye,h));
     let brdf=lobe(nh,nv,sat(nl),vh,max(rough,.155),spec);
+    if kind==6 {
+        // Reflect on the lit side. The opposite side transmits coloured
+        // light through the leaf tissue only where the local fold exposes it.
+        let forward=sat(dot(l,-eye));
+        let phase=.38+1.13*pow(forward,5.);
+        let back=max(0.,-nl)*smoothstep(.005,.18,-nl);
+        let t=through*(back*phase*trans);
+        let diffuse=albedo*(sat(nl)*.23) + t;
+        let scatter=diffuse*energy/(1.+.59*energy*diffuse);
+        let wax=min(5.,brdf*sat(nl)*energy*.26);
+        return (scatter+vec3f(wax))*lamp_color(i);
+    }
     let transmitted=trans*(.21+max(0.,-nl)*1.21)*(.65+sq(sat(dot(l,-eye))));
     let diffuse=albedo*(sat(nl)+transmitted);
     // Retro-lit wet leaves preserve their pigment as the projector nears.
     let scatter=select(diffuse,diffuse/(1.+.52*diffuse*energy),trans>.0);
-    let reflection=scatter+vec3f(min(brdf*sat(nl),24.));
+    let response=select(select(1.,1.3,kind==8),.38,kind==1);
+    let reflection=scatter*response+vec3f(min(brdf*sat(nl),24.)*glaze);
     return energy*reflection*lamp_color(i);
 }
 fn street_light(d:vec3f,n:vec3f,eye:vec3f,rough:f32,spec:f32,base:vec3f)->vec3f{
@@ -288,7 +337,8 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     let eye=(frame.eye.xyz-p)/dist;
     let shore=length(v.uv-.5)*2.
         +.52*(noise(xz*3.26)-.5)+.29*(noise(xz*9.3)-.5)+.11*(noise(xz*42.)-.5);
-    let h=.664*wet()-shore;
+    // A crowned brick walk drains quickly. The kerb holds larger pools.
+    let h=select(.494,.664,street)*wet()-shore;
     if h<=.0 {discard;}
     let weight=smoothstep(0.,.077,h)*(1.-smoothstep(16.,35.,dist));
     let q=rings(xz*3.3,1.55,.22)+rings(xz*4.7,2.0,3.31)+rings(xz*2.32,1.10,8.);
@@ -296,7 +346,7 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     let wind=vec2f(sin(p.x*24.+p.z*15.+time()*3.14159),cos(p.z*29.+time()*2.51327));
     let a=slope+wind*.0035;
     let n=normalize(vec3f(a.x,1.,a.y));
-    let rough=.081+.17*(1.-weight);
+    let rough=select(.146,.081,street)+.17*(1.-weight);
     if frame.mode.y==1.{return vec4f(n*.5+.5,1.);}
     if frame.mode.y==2.{return vec4f(vec3f(rough),1.);}
     let fresnel=.021+.979*pow(1.-sat(dot(n,eye)),5.);
@@ -305,7 +355,8 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     if !day(){
         for(var i=0u;i<4u;i++){
             let occlusion=select(occ.g,occ.b,i>1u);
-            out+=shade_lamp(p,n,eye,vec3f(.002),rough,.022,0.,i)*(1.-occlusion);
+            out+=shade_lamp(p,n,eye,vec3f(.002),rough,.022,0.,vec3f(0.),20,1.,i)
+                *(1.-occlusion)*select(.43,1.,street);
         }
     }else{
         let l=frame.params.xyz;
@@ -345,6 +396,8 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     var film=0.;
     var f0=.035;
     var trans=0.;
+    var through=vec3f(0.);
+    var glaze=1.;
     if ground{
         let coord=p.xz;
         let low=noise(coord*vec2f(1.3,.94)+2.);
@@ -371,20 +424,44 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
         rough=mix(rough,mix(.26,.48,sat(prop.b+pt.w-1.)),film);
         rough+=track*.058*film;
         rough=mix(rough,.105,pool);
+        if k==1 {
+            // Dark absorbent clay, discontinuous film, and the much rarer
+            // smooth patches in depressions are separate optical states.
+            let fill=smoothstep(.52,.76,pits+.046*noise(coord*13.1))*water;
+            pool*=.43*fill;
+            let grain=sat(.60*prop.b+.4*medium);
+            rough=mix(clamp(prop.b,.48,.92),mix(.46+.23*grain,.282,fill),film);
+            rough=mix(rough,.174,pool);
+            glaze=mix(.12,mix(.066,.65,fill)*(.39+.97*medium),water);
+            base*=mix(1.,.69,film);
+        }
         var tiny=vec2f(0.);
         if dist<18. && frame.weather.x>.0 && water>.0 {
             tiny=(rings(coord*3.9,1.65,0.)+rings(coord*5.4,2.15,4.2)+rings(coord*2.73,1.1,7.))*.108;
         }
         let flat=normalize(mix(v.normal,vec3f(0.,1.,0.),pool));
-        let micro=mix(a,flat,film*select(.35,.5,k==2));
+        let micro=mix(a,flat,film*select(select(.35,.5,k==2),.14,k==1));
         n=normalize(mix(micro,vec3f(0.,1.,0.),pool*.975)+
           vec3f(tiny.x,0.,tiny.y)*(.23*film+pool));
         f0=mix(.041,.023,film)*mix(.18,1.,top);
     }else if green{
         // Thin leaves transmit the light on their other side. Dry edges and
         // drops on the waxy top skin have different microfacet widths.
-        trans=select(select(.078,.34,k==8),.34,k==6);
+        trans=select(.078,.34,k==8);
         if k==6{
+            // The 4x4 backlit atlas is indexed by the same 16 variants
+            // as the four 2x2 albedo layers. Alpha is solely for silhouette.
+            let index=u32(v.info.z);
+            let quadrant=vec2f(f32((index/4u)%2u),f32(index/8u));
+            let tissue=textureSampleGrad(backlit,wrap,(v.uv+quadrant)*.5,dt1*.5,dt2*.5).rgb;
+            // Use instance constants, not position. A falling leaf retains
+            // the same absorption as it flutters through a beam.
+            let pigment_variation=hash12(vec2f(v.pivot.w*1379.,v.tint.g*67.));
+            let maple=index==12u || index==13u;
+            let thin=select(.025+1.39*smoothstep(.27,.98,pigment_variation),
+                .73+.28*pigment_variation,maple);
+            trans=frame.params.w;
+            through=tissue*tissue*vec3f(1.06,.59,.46)*thin;
             let gold=smoothstep(.1,.47,base.g-base.r);
             base.r+=gold*.18;
             base.b*=.86;
@@ -393,8 +470,8 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
             let r=dots-.48;
             let bead=(1.-smoothstep(.105,.20,length(r)))*step(.895,hash12(floor(v.uv*93.)))*water;
             n=normalize(a+vec3f(r.x,.05,r.y)*bead*2.);
-            rough=mix(mix(.54,.8,prop.b),.23+.25*prop.b,film);
-            base*=1.-.21*film;
+            rough=mix(mix(.54,.8,prop.b),.147+.19*prop.b+.095*pigment_variation,film);
+            base*=1.-.29*film;
         }else{
             rough=select(.47,.345,k==8); film=.28*water;
         }
@@ -405,6 +482,7 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
         if k==10 && pt.r<.39{base*=.55;}
     }else if k==5{
         base*=mix(1.,.57,water);
+        glaze=.34;
         rough=clamp(rough*(1.-.35*water),.32,.9);
         let bark=textureSampleLevel(properties,wrap,p.xz*.67+vec2f(0.,-p.y*.85),15,clamp(log2(dist*1.27),0.,6.));
         n=normalize(n+(bark.r-.5)*vec3f(-n.z,0.,n.x)*.75);
@@ -430,13 +508,15 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     if day(){ambient=vec3f(.33,.41,.54)*(.37+.62*facing);}
     var occlusion=vec3f(0.);
     if ground || k==3{occlusion=imprint(p);}
+    if k==6 || k==19{occlusion=leaf_occlusion(p,v.pivot.x);}
     var material=base*ambient;
     if day(){
         let occ=shadow_test(shadows,compare_depth,p+v.normal*.007,0u)*(1.-occlusion.g*.88);
         let nl=dot(n,sun);let h=normalize(eye+sun);
         let spec=lobe(sat(dot(n,h)),nv,sat(nl),sat(dot(eye,h)),max(.23,rough),f0);
         if debug==4{return vec4f(vec3f(occ),dist);}
-        material+=vec3f(1.,.905,.73)*1.60*occ*(base*(sat(nl)+trans*sat(-nl))+.31*sat(nl)*spec);
+        let scattered=select(base,through,k==6)*trans*sat(-nl);
+        material+=vec3f(1.,.905,.73)*1.60*occ*(base*sat(nl)+scattered+.31*sat(nl)*spec);
         // Diffuse sky light through the open side of the canopy.
         let fill=normalize(vec3f(.78,.31,-.32));
         material+=vec3f(.32,.37,.43)*base*sat(dot(n,fill));
@@ -446,21 +526,24 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
         }
     }else{
         material+=neighborhood(p,n,eye,rough,f0,base);
+        if k==1 {
+            // Broad sky reflected by rough, damp pavers between glints.
+            material+=vec3f(.006,.007,.009)*film*rough*sat(facing)*(.49+.51*pt.w);
+        }
         var direct=vec3f(0.);
         for(var i=0u;i<4u;i++){
             let visibility=1.-.94*select(occlusion.g,occlusion.b,i>1u);
             let curb=select(1.,mix(.19,1.,top),k==1);
             let spec_n=select(n,normalize(mix(n,vec3f(0.,1.,0.),.77)),k==1 && top<.2);
-            direct+=shade_lamp(p,spec_n,eye,base,rough,f0,trans,i)*visibility*curb;
+            direct+=shade_lamp(p,spec_n,eye,base,rough,f0,trans,through,k,glaze,i)*visibility*curb;
         }
         if debug==4{
             let oc=shadow_test(shadows,compare_depth,p+v.normal*.004,0u);
             let oc2=shadow_test(shadows,compare_depth,p+v.normal*.004,1u);
-            return vec4f(vec3f(oc,oc2,.5*(oc+oc2)),dist);
+            return vec4f(vec3f(oc,oc2,.5*(oc+oc2))*(1.-.94*occlusion.g),dist);
         }
-        if k==1{direct*=.64;}
-        if k==6{direct=direct/(1.+.135*direct);}
-        material+=direct;
+        if k==6{direct=direct/(1.+.09*direct);}
+        material+=direct*select(1.,1.91,k==2);
         for(var i=0u;i<2u;i++){
             let car=frame.cars[i];
             let back=p-car.xyz+vec3f(0.,-.93,2.24);
@@ -477,7 +560,8 @@ fn environment(p:vec3f,eye:vec3f,n:vec3f,dist:f32)->vec3f{
     let fresnel=f0+(1.-f0)*pow(1.-nv,5.);
     if ground && top>.12 && film>.0{
         let reflected_light=environment(p,eye,n,dist);
-        material+=reflected_light*fresnel*top*mix(.23*film,.97,pool);
+        let coating=select(1.,.19+.79*pool,k==1);
+        material+=reflected_light*fresnel*top*mix(.23*film,.97,pool)*coating;
     }else if skin || (green && k==6){
         let rr=reflect(-eye,n);
         let env=mix(vec3f(.006),sky_color(rr),smoothstep(-.22,.6,rr.y));

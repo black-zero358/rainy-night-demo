@@ -1,5 +1,5 @@
 雨夜 II   RAINY NIGHT
-Windows x64  ·  V2  ·  0.2.0
+Windows x64  ·  V2  ·  0.2.1
 
 解压并双击 RainyNight.exe。模型、材质和音效均已内置，可离线运行。
 默认视角朝向林荫道，前 8 秒有两辆车接连经过，随后街面回落到暗处。
@@ -8,6 +8,7 @@ Windows x64  ·  V2  ·  0.2.0
 初次体验
 
 按 2 贴近枫叶，再按空格暂停。拖动鼠标环视，按住 C 配合 WASD 慢移。
+在第 4 秒左右按 T 开关叶片透光，比较亮起的叶肉、较暗的叶脉和白色水珠高光。
 按 3 看积水里的倒影和雨滴涟漪，按 U 比较干湿，B 切换日景和夜景。
 按 4、5、6 从对街、反向和高处观察。按 1 回到原机位，0 恢复默认设置。
 按 G 开始自动漫游，从当前时刻进入运镜。按 R 从头观看，移动即可接管镜头。
@@ -25,7 +26,8 @@ W S 前后飞行，A D 横移，Q E 降低或升高，Z X 横滚。
 ← →              前后跳一秒
 ↑ ↓              调节音量
 M                静音开关
-P 或 Tab         调节音量、雨量、雾气、车灯、曝光和手持镜头
+P 或 Tab         调节音量、雨量、雾气、车灯、曝光、叶片透光和手持镜头
+T                开关落叶透光，保留叶面反射和水珠
 V                依次查看法线、粗糙度、深度、投影阴影、三角网格和实景
 [ ]              横移行驶车道，观察光照、倒影和声音随位置变化
 /                展开快捷键
@@ -38,6 +40,7 @@ Esc              关闭当前面板或退出全屏、检查视图、漫游
 .\RainyNight.exe --preset balanced --width 1600 --height 900
 .\RainyNight.exe --backend dx12 --preset low --width 1280 --height 720
 .\RainyNight.exe --view 2 --day --paused --time 3.6
+.\RainyNight.exe --view 2 --time 4.28 --paused --still
 .\RainyNight.exe --tour --preset high
 
 画质从低到高为 low、balanced、high、ultra。默认 high。

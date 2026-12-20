@@ -1,6 +1,7 @@
 """Cycles lighting, optical surfaces and lens glow for the editable scene."""
 
 import math
+from pathlib import Path
 
 import bpy
 from mathutils.bvhtree import BVHTree
@@ -114,7 +115,7 @@ def finish(scene):
     extras = bpy.data.collections.new("Mist and headlights")
     scene.collection.children.link(extras)
     scene.view_settings.exposure = 1.66
-    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.look = "AgX - High Contrast"
     scene.cycles.sample_clamp_indirect = 4.0
     bodies = sorted(
         [
@@ -130,11 +131,11 @@ def finish(scene):
         for n in [1, 2]:
             lamp = bpy.data.objects[f"Headlamp {2 * i + n}"]
             lamp.location.y -= 0.083
-            lamp.data.energy = 1380.0
+            lamp.data.energy = 1750.0
             lamp.data.shadow_soft_size = 0.056
             lamp.data.spot_size = 1.66
     light = bpy.data.lights.new("Canopy bounce", "AREA")
-    light.energy = 47
+    light.energy = 41
     light.color = (0.81, 0.9, 1.0)
     light.shape = "DISK"
     light.size = 5.5
@@ -152,6 +153,9 @@ def finish(scene):
 
 
 def surface_materials():
+    path = Path(__file__).resolve().parents[2] / "assets/transmission.jpg"
+    atlas = bpy.data.images.load(str(path))
+    atlas.pack()
     for m in bpy.data.materials:
         if not m.node_tree:
             continue
@@ -212,11 +216,18 @@ def surface_materials():
             link(p.outputs["Position"], cloud.inputs["Vector"])
             mask = node("MapRange", -515, -1060)
             mask.label = "Surface moisture"
-            for i, v in enumerate([0.31, 0.72, 0.07, 0.90], 1):
+            limits = (
+                (0.44, 0.72, 0.01, 0.23)
+                if kind == "Paving"
+                else (0.31, 0.72, 0.07, 0.90)
+            )
+            for i, v in enumerate(limits, 1):
                 mask.inputs[i].default_value = v
             link(cloud.outputs["Fac"], mask.inputs[0])
             link(mask.outputs[0], inputs["Coat Weight"])
-            inputs["Coat Roughness"].default_value = 0.15
+            inputs["Coat Roughness"].default_value = 0.29 if kind == "Paving" else 0.15
+            if kind == "Paving":
+                inputs["Specular IOR Level"].default_value = 0.16
             inputs["Coat IOR"].default_value = 1.333
             normal = inputs["Normal"].links[0].from_socket
             grain = node("TexNoise", -800, -1570)
@@ -232,8 +243,8 @@ def surface_materials():
             link(bump.outputs["Normal"], inputs["Normal"])
             link(bump.outputs["Normal"], inputs["Coat Normal"])
         if kind == "Fallen leaves":
-            inputs["Coat Weight"].default_value = 0.47
-            inputs["Coat Roughness"].default_value = 0.117
+            inputs["Coat Weight"].default_value = 0.34
+            inputs["Coat Roughness"].default_value = 0.16
             inputs["Coat IOR"].default_value = 1.333
             alpha = inputs["Alpha"].links[0]
             coverage = alpha.from_socket
@@ -241,12 +252,40 @@ def surface_materials():
             inputs["Alpha"].default_value = 1.0
             through = node("BsdfTranslucent", 305, -390)
             through.label = "Light through the blade"
-            link(inputs["Base Color"].links[0].from_socket, through.inputs["Color"])
+            # glTF imports V flipped. Each layer covers half the atlas in UV.
+            layer = int(m.name.split(" · ")[1])
+            assert layer in (13, 16, 17, 18)
+            uv = node("TexCoord", -990, -1080)
+            coord = node("VectorMath", -757, -1080)
+            coord.operation = "MULTIPLY_ADD"
+            coord.inputs[1].default_value = (0.5, 0.5, 1.0)
+            coord.inputs[2].default_value = (
+                0.5 if layer in (16, 18) else 0.0,
+                0.5 if layer in (13, 16) else 0.0,
+                0.0,
+            )
+            link(uv.outputs["UV"], coord.inputs[0])
+            tissue = node("TexImage", -505, -1080)
+            tissue.label = "Backlit tissue"
+            tissue.image = atlas
+            link(coord.outputs[0], tissue.inputs["Vector"])
+            tint = node("VectorMath", -157, -1080)
+            tint.operation = "MULTIPLY"
+            tint.label = "Autumn pigment"
+            tint.inputs[1].default_value = (1.0, 0.81, 0.55)
+            link(tissue.outputs["Color"], tint.inputs[0])
+            link(tint.outputs[0], through.inputs["Color"])
             normal = inputs["Normal"].links[0].from_socket
             link(normal, through.inputs["Normal"])
             link(normal, inputs["Coat Normal"])
             mixed = node("MixShader", 525, -165)
-            mixed.inputs[0].default_value = 0.30
+            seed = node("ObjectInfo", 36, -887)
+            amount = node("MapRange", 288, -856)
+            amount.label = "Variation in translucency"
+            amount.inputs[3].default_value = 0.47 if layer == 18 else 0.11
+            amount.inputs[4].default_value = 0.69
+            link(seed.outputs["Random"], amount.inputs[0])
+            link(amount.outputs[0], mixed.inputs[0])
             link(shader.outputs[0], mixed.inputs[1])
             link(through.outputs[0], mixed.inputs[2])
             cutout = node("MixShader", 745, 48)

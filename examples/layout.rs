@@ -7,6 +7,6 @@ fn main() -> std::io::Result<()> {
     };
     let path = env::args_os().nth(1).expect("missing output path");
     let mut file = BufWriter::new(File::create(path)?);
-    rainy_night::write_layout(&mut file, 3.60)?;
+    rainy_night::write_layout(&mut file, 4.28)?;
     file.flush()
 }

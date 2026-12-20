@@ -7,6 +7,7 @@ import zlib
 import cv2 as cv
 import leaves
 import numpy as np
+import transmission
 import trees
 from mesh import CACHE, OUT, SRC, Model, compact, simplify
 from PIL import Image
@@ -155,6 +156,7 @@ def package():
     model_texture(Model("painted_wooden_bench"))
     model_texture(Model("car.glb"), size=1024)
     tiles = leaves.atlas(emit)
+    transmission.build()
     texture(*tiles[0])
     surface("concrete_wall_004", 512)
     surface("bark_willow", 768)

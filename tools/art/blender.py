@@ -18,7 +18,7 @@ def verify():
     assert len(bpy.data.cameras) == 6
     meshes = [obj for obj in bpy.data.objects if obj.type == "MESH"]
     assert len(meshes) > 40000, "Instancing extension was not imported"
-    assert sum(o.data.name.startswith("leaf") for o in meshes) > 20000
+    assert sum(o.data.name.startswith("leaf") for o in meshes) > 44000
     assert all(i.packed_file for i in bpy.data.images if i.source == "FILE")
     print(
         f"{len(meshes)} mesh objects, {len(bpy.data.materials)} materials, {len(bpy.data.cameras)} cameras"
@@ -28,7 +28,7 @@ def verify():
 
 def setup():
     scene = bpy.context.scene
-    scene.name = "Rainy Night II | Avenue at 3.60 s"
+    scene.name = "Rainy Night II | Avenue at 4.28 s"
     scene.unit_settings.system = "METRIC"
     scene.camera = bpy.data.objects["Avenue"]
     scene.render.engine = "CYCLES"
@@ -39,7 +39,7 @@ def setup():
     scene.render.resolution_percentage = 100
     scene.render.filepath = "//RainyNight.png"
     # Frame numbers correspond to keys 1–6 in the player. The scene remains
-    # frozen at 3.60 s as the editor switches cameras.
+    # frozen at 4.28 s as the editor switches cameras.
     scene.frame_start = 1
     scene.frame_end = len(SHOTS)
     for frame, name in enumerate(SHOTS, 1):
@@ -53,7 +53,7 @@ def setup():
         tree = scene.world.node_tree
     bg = tree.nodes.get("Background")
     bg.inputs[0].default_value = (0.108, 0.15, 0.245, 1.0)
-    bg.inputs[1].default_value = 0.33
+    bg.inputs[1].default_value = 0.22
     # A light rig for offline look development. The real-time build has
     # its own projectors, volumetric pass, colour response and rain.
     lamps = bpy.data.collections.new("Street light rig")
@@ -72,10 +72,10 @@ def setup():
         light(
             (-3.12 if i % 2 == 0 else -3.53, -(7 + 18 * i), 3.03),
             (1.0, 0.61, 0.23),
-            36.0,
+            22.0,
         )
     for i in range(-6, 7):
-        light((12.12, -(3 + 12 * i), 4.48), (0.55, 0.75, 1.0), 57.0)
+        light((12.12, -(3 + 12 * i), 4.48), (0.55, 0.75, 1.0), 35.0)
     finish(scene)
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -109,6 +109,13 @@ if __name__ == "__main__":
     assert bpy.context.scene.compositing_node_group
     assert bpy.data.objects["Rain mist"].active_material
     assert bpy.data.cameras["Maple"].dof.use_dof
+    atlas = bpy.data.images["transmission.jpg"]
+    assert atlas.packed_file and tuple(atlas.size) == (2048, 2048)
+    leaves = [m for m in bpy.data.materials if m.name.startswith("Fallen leaves")]
+    assert len(leaves) >= 4
+    for m in leaves:
+        backlit = next(n for n in m.node_tree.nodes if n.label == "Backlit tissue")
+        assert backlit.image == atlas and backlit.outputs[0].is_linked
     assert all(bpy.data.objects[f"Headlamp {i}"].data.energy > 500 for i in range(1, 5))
     for frame, name in enumerate(SHOTS, 1):
         bpy.context.scene.frame_set(frame)

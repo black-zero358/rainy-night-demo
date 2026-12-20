@@ -40,5 +40,5 @@ for (const node of gltf.nodes.filter((n) => n.mesh !== undefined)) {
   if (node.name.startsWith('leaf')) leaves += count;
   if (node.name.startsWith('dew')) drops += count;
 }
-assert.ok(leaves > 20000 && objects > 40000 && drops > 200);
+assert.ok(leaves > 45000 && objects > 68000 && drops > 2000);
 console.log({ objects, leaves, drops, materials: gltf.materials.length, cameras: gltf.cameras.length });

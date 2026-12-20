@@ -28,4 +28,5 @@ const html=(await read('index.html'))
   .replace('<script src="rainy.js"></script>',()=>runtime+'\n<script type="application/octet-stream" id="wasm-data">'+module+'</script>')
   .replace('<script src="main.js"></script>',()=>js);
 await writeFile('dist/v2/RainyNight.html',html);
+await import('./compare.mjs');
 console.log('Web application in dist/v2/web and offline demo in dist/v2/RainyNight.html');

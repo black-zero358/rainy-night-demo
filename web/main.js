@@ -403,6 +403,7 @@
       'KeyB',
       'KeyG',
       'KeyO',
+      'KeyT',
       'KeyU',
       'KeyV',
       'Slash',
@@ -489,6 +490,7 @@
       'debug',
       'wet',
       'focus',
+      'transmission',
       'scale',
     ]) {
       if (args.has(key)) night.set(key, number(key, 1));

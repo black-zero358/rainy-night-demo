@@ -25,6 +25,7 @@ const HELP: &str = r#"Rainy Night II  |  雨夜
   --lane METRES --offset SECONDS
   --still                        Disable handheld camera motion
   --deep-focus                   Disable close-up depth of field
+  --opaque-leaves                Disable transmitted light in fallen leaves
   --rain N --fog N --lights N    Range 0 to 3, default 1
   --exposure N                   Range 0.1 to 4, default 1
   --benchmark FRAMES             Offscreen rendering throughput
@@ -37,6 +38,7 @@ const HELP: &str = r#"Rainy Night II  |  雨夜
   WASD   Fly            Q/E Down/up  Z/X  Roll      Drag   Look around
   1..6   Views          V  Debug    B  Day/night    U   Wet/dry
   G      Tour           O  Focus    /  Help         C   Precision
+  T      Toggle leaf transmission
   R      Replay         H  Hide     0  Reset          Arrows  Seek/volume"#;
 
 struct Options {
@@ -173,6 +175,7 @@ impl Options {
                 }
                 "--still" => opts.scene.motion = false,
                 "--deep-focus" => opts.scene.focus = false,
+                "--opaque-leaves" => opts.scene.transmission = false,
                 "--rain" => opts.scene.rain = number(value()?)?.clamp(0., 3.),
                 "--fog" => opts.scene.fog = number(value()?)?.clamp(0., 3.),
                 "--lights" => opts.scene.lights = number(value()?)?.clamp(0., 3.),

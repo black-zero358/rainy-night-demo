@@ -37,6 +37,7 @@ try {
     Invoke-RainyNightTool 'pnpm' @('run','build:web')
     Invoke-RainyNightTool 'pnpm' @('exec','node','tools/notices.mjs')
     if ($Check) {
+        Invoke-RainyNightTool 'pnpm' @('exec','node','tools/test-lighting.mjs')
         Invoke-RainyNightTool 'pnpm' @('run','test:web','--full')
     }
     $windows = @('dist/v2/RainyNight.exe', 'tools/使用说明.txt', 'ASSETS.md', 'dist/v2/THIRD_PARTY.txt')

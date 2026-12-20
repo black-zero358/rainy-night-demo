@@ -168,6 +168,32 @@ async function exercise(browser, gl) {
   await page.mouse.click(52, 42);
   const macro = await camera();
   assert.ok(macro[1] < 0.15, 'Second view should be just above the maple leaf');
+  await page.evaluate(() => {
+    check.scene.set('hide', 1);
+    check.scene.seek(4.13);
+  });
+  // Capture exactly the same exposure, focus, camera, rain and projectors.
+  const settled = async () => {
+    const n = await page.evaluate(() => check.frames.length);
+    await page.waitForFunction(
+      (i) => check.frames.length >= i + 2 && document.querySelector('#scene').dataset.scale === '1',
+      n
+    );
+  };
+  await settled();
+  const frozen = await camera();
+  const lit = await photograph(page, mode + '-maple-transmitting');
+  await page.keyboard.press('t');
+  await settled();
+  const opaque = await photograph(page, mode + '-maple-opaque');
+  assert.ok(lit > opaque + 1, 'Transmitted light should reach the backlit leaf');
+  assert.deepEqual(await camera(), frozen);
+  assert.ok(Math.abs((await page.evaluate(() => check.scene.time())) - 4.13) < 0.0001);
+  await page.keyboard.press('t');
+  await page.evaluate(() => {
+    check.scene.set('hide', 0);
+    check.scene.seek(5);
+  });
   await page.keyboard.press('b');
   await page.keyboard.press('u');
   await page.waitForTimeout(400);
@@ -319,6 +345,43 @@ async function checkSite(browser) {
   console.log('Static site, touch and rotation', backend);
   await context.close();
 }
+async function comparePictures(browser) {
+  const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(pathToFileURL('dist/v2/RainyNight-Compare.html').href);
+  const slide = page.locator('input');
+  for (const tab of await page.locator('nav button').all()) {
+    await tab.click();
+    for (const camera of await page.locator('.switch button').all()) {
+      await camera.click();
+      await page.evaluate(() => Promise.all(Array.from(document.images, (image) => image.decode())));
+      assert.ok(await page.evaluate(() => {
+        const [l, r] = document.images;
+        return l.src !== r.src && [l, r].every((photo) =>
+          photo.src.startsWith('data:image/jpeg') && photo.naturalWidth === 1920 && photo.naturalHeight === 1080);
+      }));
+      assert.equal(await slide.inputValue(), '50');
+    }
+  }
+  await page.locator('nav button').nth(1).click();
+  await page.screenshot({ path: out + '/comparison.png' });
+  await page.locator('[data-x="0"]').click();
+  assert.equal(await slide.inputValue(), '0');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await slide.inputValue(), '5');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('nav button').first().click();
+  const area = await page.locator('.photos').boundingBox();
+  await page.mouse.click(area.x + area.width * 0.7, area.y + area.height * 0.5);
+  assert.ok(Math.abs(Number(await slide.inputValue()) - 70) <= 1);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: out + '/comparison-phone.png' });
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel, headless: true, args: ['--mute-audio'] });
 try {
@@ -328,6 +391,7 @@ try {
     await exercise(browser, true);
   }
   await checkSite(browser);
+  await comparePictures(browser);
   console.log('Passed offline playback, spatial audio, free camera, controls and static site checks.');
 } finally {
   await browser.close();

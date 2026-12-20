@@ -215,7 +215,7 @@ impl World {
         let mut world = Self {
             models,
             dew,
-            objects: Vec::with_capacity(58000),
+            objects: Vec::with_capacity(80000),
             flights: Vec::new(),
         };
         world.street();
@@ -611,7 +611,7 @@ impl World {
                 rng.range(0.60, 1.0),
                 rng.range(0.43, 0.94),
             ) * rng.range(0.68, 1.14);
-            let bend = rng.range(0.35, 1.58);
+            let bend = rng.range(0.38, 1.84) * if stack > 0. { 1.23 } else { 1. };
             let a = if z.sin() * 0.5 + x.cos() > 0.37 {
                 rng.range(1.8, 3.9)
             } else {
@@ -675,6 +675,47 @@ impl World {
             let z = rng.range(-50., 50.);
             let x = 0.07 + 0.38 * (z * 0.76).sin() + rng.range(-0.34, 0.39);
             put(x, z, rng.range(0., 0.0032), &mut rng);
+        }
+        // Damp piles gather along the grass, around tree wells and in the
+        // troughs between footsteps. Preserve the separate flight RNG.
+        let mut drift = Seed(364573);
+        for _ in 0..665 {
+            let z = drift.range(-49.6, 49.6);
+            let line = (z * 0.83).sin() * 0.15 + (z * 1.74).sin() * 0.075;
+            let x = match drift.index(20) {
+                0..=6 => drift.range(-2.48, -1.07),
+                7..=10 => -0.06 + line + drift.range(-0.22, 0.17),
+                11..=14 => drift.range(1.53, 2.36),
+                15 => drift.range(2.69, 2.94),
+                _ => drift.range(-1.26, 1.74),
+            };
+            let count = 7 + drift.index(17);
+            let axis = drift.range(-0.36, 0.36);
+            let width = drift.range(0.10, 0.37);
+            for _ in 0..count {
+                let r = drift.next().sqrt();
+                let a = drift.range(0., TAU);
+                let along = r * a.cos() * width * 1.96;
+                let xx = x + width * r * a.sin() + along * axis;
+                let zz = z + along;
+                // Keep the low inspection camera's focal leaf uncovered.
+                if ((xx + 0.18) / 0.23).powi(2) + ((zz + 0.075) / 0.26).powi(2) < 1. {
+                    continue;
+                }
+                let stack = drift.range(0.0004, 0.0095) * (1. - 0.81 * r);
+                put(xx, zz, stack, &mut drift);
+            }
+        }
+        for _ in 0..6020 {
+            let z = drift.range(-49.6, 49.6);
+            let x = drift.range(-2.62, 2.37);
+            let path = (x - 0.74 - 0.27 * (z * 0.83).sin()).abs();
+            if (path < 0.42 && drift.next() < 0.74)
+                || ((x + 0.19).abs() < 0.24 && (z + 0.1).abs() < 0.30)
+            {
+                continue;
+            }
+            put(x, z, drift.range(0.0, 0.0017), &mut drift);
         }
         // A small foreground group for the inspection camera.
         for (x, z, i, r) in [
@@ -1425,8 +1466,9 @@ mod tests {
                 .iter()
                 .filter(|o| o.obj.tint.w == LEAF)
                 .count()
-                > 20000
+                > 45000
         );
+        assert_eq!(world.flights.len(), 84);
         for i in 0..16 {
             let mesh = world.models.ids[&format!("leaf{i}_0")];
             assert!(world.models.shapes[mesh].indices.len() > 300);

@@ -36,17 +36,20 @@ fn rotate(p:vec2f,a:f32)->vec2f{
     return vec2f(p.x*c+p.y*s,-p.x*s+p.y*c);
 }
 struct Quad{@builtin(position) pos:vec4f,@location(0) uv:vec2f}
-@vertex fn fullscreen(@builtin(vertex_index) id:u32)->Quad{
+fn screen_triangle(id:u32)->Quad{
     let u=vec2f(f32((id<<1u)&2u),f32(id&2u));
     return Quad(vec4f(u*vec2f(2.,-2.)+vec2f(-1.,1.),1.,1.),u);
 }
+@vertex fn fullscreen(@builtin(vertex_index) id:u32)->Quad{return screen_triangle(id);}
 fn ray(uv:vec2f)->vec3f{
     let q=(uv*2.-1.)*vec2f(frame.right.w,-frame.up.w);
     return normalize(frame.front.xyz+q.x*frame.right.xyz+q.y*frame.up.xyz);
 }
 fn screen(q:vec4f)->vec2f{return q.xy/q.w*vec2f(.5,-.5)+.5;}
 fn output_rgb(c:vec3f)->vec3f{
-    if frame.display.w>.5{return pow((c+.055)/1.055,vec3f(2.4));}
+    if frame.display.w>.5{
+        return select(pow((c+.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(.04045));
+    }
     return c;
 }
 fn head(i:u32)->vec3f{
@@ -54,7 +57,7 @@ fn head(i:u32)->vec3f{
     return car.xyz+vec3f(select(-.655,.655,(i&1u)==1u),.725,2.275);
 }
 fn lamp_color(i:u32)->vec3f{
-    return select(vec3f(.921,.965,1.),vec3f(.626,.754,1.),i>=2u)*frame.cars[i/2u].w*frame.weather.z;
+    return select(vec3f(.975,1.,.86),vec3f(.53,.658,1.),i>=2u)*frame.cars[i/2u].w*frame.weather.z;
 }
 fn projector(d:vec3f)->vec4f{
     return vec4f(d.x/2.08,d.y/.68,(d.z-.11)*1.00168,d.z);
@@ -62,10 +65,11 @@ fn projector(d:vec3f)->vec4f{
 // Broad low-beam skirt plus asymmetric cut-off above the optical axis.
 fn beam(d:vec3f)->f32{
     let s=d.xy/max(d.z,.05);
-    let skirt=exp2(-.74*s.x*s.x-17.*s.y*s.y);
+    let skirt=exp2(-1.28*s.x*s.x-17.*s.y*s.y);
     let focused=exp2(-7.3*sq(s.x)-113.*sq(s.y+.035));
+    let shoulder=exp2(-6.7*sq(s.x+.798)-49.*sq(s.y+.124));
     return smoothstep(.01,.43,d.z)*(1.-smoothstep(55.,65.,d.z))*
-        (skirt*.41+focused*1.10)*(1.-.89*smoothstep(.005,.16,s.y));
+        (skirt*.41+focused*1.10+shoulder*.47)*(1.-.89*smoothstep(.005,.16,s.y));
 }
 fn shadow_test(tex:texture_depth_2d,cmp:sampler_comparison,p:vec3f,i:u32)->f32{
     let d=p-head(i);
@@ -92,4 +96,4 @@ fn sky_color(d:vec3f)->vec3f{
 fn extinction(d:f32)->f32{
     return exp(-d*select(.004+frame.weather.y*.021,.0018+frame.weather.y*.006,day()));
 }
-fn haze()->vec3f{return select(vec3f(.012,.016,.025),vec3f(.7,.77,.86),day());}
+fn haze()->vec3f{return select(vec3f(.005,.007,.012),vec3f(.7,.77,.86),day());}

@@ -1,4 +1,4 @@
-"""Package the live scene at 3.60s as glTF 2.0 with instanced, editable PBR meshes.
+"""Package the live scene at 4.28s as glTF 2.0 with instanced, editable PBR meshes.
 
 Run the Rust layout example first. Nothing here depends on the rendering GPU.
 """
@@ -249,7 +249,7 @@ class Package:
                 mat.update(alphaMode="MASK", alphaCutoff=0.37)
             if kind in (1, 2, 4, 6, 9, 10, 12):
                 pbr["roughnessFactor"] = {
-                    1: 0.51,
+                    1: 0.93,
                     2: 0.46,
                     4: 0.61,
                     6: 0.53,
@@ -350,7 +350,7 @@ class Package:
                     "type": "spot",
                     "intensity": 850.0,
                     "range": 58.0,
-                    "color": [[0.921, 0.965, 1.0], [0.626, 0.754, 1.0]][k],
+                    "color": [[0.975, 1.0, 0.86], [0.53, 0.658, 1.0]][k],
                     "spot": {"innerConeAngle": 0.145, "outerConeAngle": 0.67},
                 }
                 lights.append(light)
@@ -415,7 +415,7 @@ def tint_for(kind, rgb, effect):
     if kind == 7:
         return (0.85, 0.77, 0.41) if rgb[0] > 0.98 else (0.55, 0.85, 0.48)
     if kind == 1:
-        return (0.50, 0.55, 0.61)
+        return (0.34, 0.38, 0.44)
     if kind == 2:
         return (0.42, 0.46, 0.56)
     if kind == 4:
@@ -474,6 +474,10 @@ def assemble(path):
             cars.append(np.array([x, y, z]))
         if kind == 20:
             name = "water"
+            if layer == 0:
+                # Pavers drain faster than the asphalt beside the kerb.
+                sx *= 0.494 / 0.664
+                sz *= 0.494 / 0.664
         if name in ("plane", "box", "brick", "post"):
             if name == "brick":
                 # Periodic running bond. Reuse one mesh for every matching

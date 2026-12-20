@@ -297,7 +297,7 @@ impl Layouts {
     fn new(d: &gpu::Device) -> Self {
         Self {
             camera: layout(d, "View", &[Resource::Frame, Resource::Mode]),
-            material: layout(d, "PBR library", &[Linear, Pages, Pages]),
+            material: layout(d, "PBR library", &[Linear, Pages, Pages, Image]),
             light: layout(
                 d,
                 "Projectors and reflections",
@@ -384,7 +384,11 @@ impl Pipelines {
                         dst_factor: gpu::BlendFactor::One,
                         operation: gpu::BlendOperation::Max,
                     },
-                    alpha: gpu::BlendComponent::REPLACE,
+                    alpha: gpu::BlendComponent {
+                        src_factor: gpu::BlendFactor::One,
+                        dst_factor: gpu::BlendFactor::One,
+                        operation: gpu::BlendOperation::Max,
+                    },
                 }),
                 Pass::Weather => Some(gpu::BlendState {
                     color: gpu::BlendComponent {
@@ -484,7 +488,7 @@ impl Pipelines {
             weather: make(&rain, "drop", "rainfall", Pass::Weather, HDR, &[l]),
             mist: make(
                 &air,
-                "fullscreen",
+                "mist_vertex",
                 "scatter",
                 Pass::Post,
                 HDR,
@@ -679,7 +683,12 @@ impl Renderer {
         let material = bind(
             dev,
             &layouts.material,
-            &[S(&repeat), T(&maps.base), T(&maps.normal)],
+            &[
+                S(&repeat),
+                T(&maps.base),
+                T(&maps.normal),
+                T(&maps.transmission),
+            ],
         );
         let buffer = |label, usage, contents: &[u8]| {
             dev.create_buffer_init(&BufferInitDescriptor {

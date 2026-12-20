@@ -23,6 +23,7 @@ pub fn geometry() -> Result<Models> {
 pub struct Maps {
     pub base: g::TextureView,
     pub normal: g::TextureView,
+    pub transmission: g::TextureView,
 }
 
 #[repr(C)]
@@ -225,11 +226,31 @@ pub fn load(gpu: &Gpu, small: bool) -> Result<(Models, Maps)> {
         );
         fill(gpu, &normal, n.into_raw(), slot, false);
     }
+    // Separate from cutout opacity. An intact, backlit blade can glow
+    // without making the pavement visible through it.
+    let side = if small { 512 } else { 2 * size };
+    let transmission = gpu.device.create_texture(&g::TextureDescriptor {
+        label: Some("Backlit leaf colour"),
+        size: g::Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: side.ilog2() + 1,
+        sample_count: 1,
+        dimension: g::TextureDimension::D2,
+        format: g::TextureFormat::Rgba8Unorm,
+        usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let lit = decode(include_bytes!("../assets/transmission.jpg"), side)?.into_rgba8();
+    fill(gpu, &transmission, lit.into_raw(), 0, false);
     Ok((
         Models::read(&mut src, len)?,
         Maps {
             base: color.create_view(&Default::default()),
             normal: normal.create_view(&Default::default()),
+            transmission: transmission.create_view(&Default::default()),
         },
     ))
 }
@@ -237,6 +258,27 @@ pub fn load(gpu: &Gpu, small: bool) -> Result<(Models, Maps)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_backlit_leaf_has_pigment_detail() {
+        let atlas = image::load_from_memory(include_bytes!("../assets/transmission.jpg"))
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(atlas.dimensions(), (2048, 2048));
+        for ty in 0..4 {
+            for tx in 0..4 {
+                let (mut lo, mut hi) = (255, 0);
+                for y in (64..448).step_by(9) {
+                    for x in (64..448).step_by(9) {
+                        let rgb = atlas.get_pixel(512 * tx + x, 512 * ty + y);
+                        lo = lo.min(rgb[1]);
+                        hi = hi.max(rgb[1]);
+                    }
+                }
+                assert!(hi - lo > 25, "Missing contrast in quadrant {tx},{ty}");
+            }
+        }
+    }
+
     #[test]
     fn archive_integrity() {
         let models = geometry().unwrap();

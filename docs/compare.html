@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>雨夜 II · 光照对照</title>
+  <style>
+    :root { --ink:#f4f3e9; --gold:#f1c675; --soft:#abb4b9; --line:#32383f; }
+    * { box-sizing:border-box }
+    body {
+      background:#0d1013; color:var(--ink); margin:0;
+      font:15px/1.65 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+      min-height:100svh; display:grid; place-items:center;
+    }
+    main { width:min(94vw,1680px,max(760px, calc((100svh - 195px) * 16 / 9))); padding:16px 0 19px }
+    header, .title, nav, .details, .control, .tag, .actions, .foot, .switch { display:flex; align-items:center }
+    header, .foot, .details { justify-content:space-between; gap:16px }
+    h1 { font-size:21px; letter-spacing:.1em; font-weight:650; margin:0; white-space:nowrap }
+    .title { gap:12px }
+    .subtitle { color:var(--soft); border-left:1px solid #424a50; line-height:1.08; padding-left:15px; letter-spacing:.13em; white-space:nowrap }
+    .mark { color:var(--gold); width:31px; height:38px }
+    button { color:var(--soft); font:inherit; background:transparent; border:0; cursor:pointer; touch-action:manipulation; padding:0 }
+    button:hover, button:focus-visible { color:white }
+    button:focus-visible, .photos:focus-within { outline:2px solid var(--gold); outline-offset:3px }
+    nav { gap:clamp(14px,3vw,36px); align-self:stretch }
+    nav button { padding:12px 0 14px; position:relative; font-weight:500; white-space:nowrap }
+    nav button[aria-pressed=true] { color:var(--gold) }
+    nav button[aria-pressed=true]::after { background:var(--gold); content:""; position:absolute; bottom:0; width:100%; height:2px; left:0 }
+    .photos {
+      --split:50%; margin:9px 0 0; aspect-ratio:16/9; position:relative; isolation:isolate;
+      overflow:hidden; background:#171c20; border-radius:6px;
+    }
+    img { position:absolute; width:100%; height:100%; inset:0; object-fit:cover; user-select:none }
+    #left { clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+    .tag {
+      position:absolute; top:16px; left:16px; border-radius:4px; font-size:13px;
+      background:rgba(8,12,15,.7); backdrop-filter:blur(12px); padding:6px 11px; gap:8px;
+    }
+    .tag::before { content:""; width:6px; height:6px; border-radius:50%; background:#b0c6d8 }
+    #after { left:auto; right:16px }
+    #after::before { background:var(--gold) }
+    #drag {
+      position:absolute; width:1.5px; top:0; height:100%; background:#fff9e7;
+      left:var(--split); box-shadow:0 0 8px #0008;
+    }
+    #drag svg {
+      width:45px; height:45px; position:absolute; top:50%; transform:translate(-50%,-50%);
+      color:#fff9e7; filter:drop-shadow(0 1px 6px #0008);
+    }
+    input[type=range] {
+      position:absolute; left:-22px; width:calc(100% + 44px); top:0; height:100%;
+      margin:0; appearance:none; opacity:0; cursor:ew-resize; touch-action:pan-y;
+    }
+    input::-webkit-slider-thumb { appearance:none; width:44px; height:44px }
+    input::-moz-range-thumb { width:44px; height:44px; border:none }
+    .details { margin-top:15px }
+    #note { margin:0; letter-spacing:.012em; font-size:15px }
+    .switch { background:#1c2227; border-radius:7px; padding:3px }
+    .switch button { font-size:14px; min-width:76px; border-radius:5px; padding:4px 10px; white-space:nowrap; font-variant-numeric:tabular-nums }
+    .switch button[aria-pressed=true] { background:#383e42; color:#fff3d9 }
+    .foot { margin-top:11px; padding-top:11px; border-top:1px solid var(--line); font-size:13px; color:#97a2aa }
+    .actions { gap:6px }
+    .actions button { padding:3px 10px; border-radius:5px; white-space:nowrap }
+    .actions button:hover { background:#232a30 }
+    .actions button[aria-pressed=true] { color:var(--gold) }
+    #error { color:var(--gold) }
+    @media(max-width:800px) {
+      main { width:94vw; padding:0 0 14px }
+      header { flex-wrap:wrap; gap:5px; margin-top:15px }
+      .title { gap:9px }
+      h1 { font-size:19px }
+      .subtitle { padding-left:12px; font-size:14px }
+      .mark { width:25px; height:30px }
+      .details { align-items:flex-start; flex-direction:column-reverse; gap:9px }
+      .switch { align-self:center }
+      .tag { top:8px; left:8px; font-size:11px; padding:3px 7px; gap:5px }
+      #after { right:8px }
+      #drag svg { width:35px; height:35px }
+      #note { font-size:14px; min-height:3.3em }
+      .foot { flex-wrap:wrap; gap:4px }
+      .actions { margin-left:auto }
+    }
+    @media(max-width:610px) {
+      body { align-items:start }
+      nav { width:100%; justify-content:space-between }
+      nav button { font-size:14px; padding:11px 0 }
+      .foot { justify-content:center }
+      .actions { order:-1; width:100%; justify-content:space-around }
+      .actions button { padding:8px 12px }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title">
+        <svg class="mark" viewBox="0 0 32 38" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" aria-hidden="true">
+          <path d="M7 29C-2 13 14 11 27 3c0 14 1 29-17 27M4 35 22 12m-9 12-1-6m4 2 6-1"/>
+        </svg>
+        <h1>雨夜 II</h1><span class="subtitle">光照对照</span>
+      </div>
+      <nav aria-label="选择对照内容">
+        <button>路面与落叶</button>
+        <button>叶片透光</button>
+        <button>实时与光追</button>
+      </nav>
+    </header>
+    <figure class="photos" aria-label="拖动分界比较两张渲染图">
+      <img id="right" alt="">
+      <img id="left" alt="">
+      <span id="before" class="tag"></span>
+      <span id="after" class="tag"></span>
+      <div id="drag">
+        <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="22" cy="22" r="20.5" fill="#101416" fill-opacity=".86"/>
+          <path d="m17 17-5 5 5 5m10-10 5 5-5 5"/>
+        </svg>
+      </div>
+      <input type="range" min="0" max="100" value="50" aria-label="左图显示比例" aria-describedby="note">
+    </figure>
+    <div class="details">
+      <p id="note" aria-live="polite"></p>
+      <div class="switch" role="group" aria-label="选择时刻或机位"><button></button><button></button></div>
+    </div>
+    <div class="foot">
+      <span>拖动分界线或按左右键对比，双击画面回到中间。</span>
+      <div class="actions">
+        <button data-x="100">只看左图</button><button data-x="50">各半</button><button data-x="0">只看右图</button>
+      </div>
+    </div>
+    <p hidden id="error">无法读取对照图，请把网页与配套图片放在同一目录。</p>
+  </main>
+  <script>
+    const groups = [
+      {
+        labels: ['V2 · 调整前', 'V2 · 调整后'],
+        items: [
+          ['3.76 s', 'before', 'cover', '观察树影两边的砖路。旧版的连续白带收窄了，亮点更多落在叶尖和水珠上。'],
+          ['4.67 s', 'before-late', 'after-late', '来车靠近路缘，车灯扫过成堆落叶。两版的车速和车道位置也做了调整。']
+        ]
+      },
+      {
+        labels: ['关闭透光', '开启透光'],
+        items: [
+          ['枫叶', 'opaque', 'maple', '4.28 秒，同一帧只切换透光。看枫叶右侧的亮斑和暗色叶脉，左侧的白色高光仍在。'],
+          ['叶堆', 'pile-opaque', 'pile', '4.28 秒，换到低机位。叶面朝向和遮挡不同，只有部分卷边能接到背面的光。']
+        ]
+      },
+      {
+        labels: ['实时渲染', 'Cycles · 路径追踪'],
+        items: [
+          ['枫叶', 'maple', 'cycles-maple', '4.28 秒，同一叶片。两种方法都保留了半明半暗的叶面。灯光、材质和色调映射各自独立。'],
+          ['林荫道', 'avenue', 'cycles-avenue', '4.28 秒，同一街景和机位。两套渲染的雾、反射和曝光不同，这组图用于观察光影分布。']
+        ]
+      }
+    ];
+    const one = s => document.querySelector(s);
+    const all = s => [...document.querySelectorAll(s)];
+    const slider = one('input');
+    const groupButtons = all('nav button');
+    const views = all('.switch button');
+    const presets = all('[data-x]');
+    const sides = [one('#before'), one('#after')];
+    const photos = [one('#left'), one('#right')];
+    const source = name => name + '.jpg';
+    let index = 0;
+    function setSplit(value) {
+      slider.value = value;
+      const split = slider.valueAsNumber;
+      one('.photos').style.setProperty('--split', split + '%');
+      slider.setAttribute('aria-valuetext', '左图 ' + split + '%，右图 ' + (100 - split) + '%');
+      presets.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.x) === split));
+      const width = one('.photos').clientWidth;
+      sides.forEach((tag, i) => {
+        const area = width * (i === 0 ? split : 100 - split) / 100;
+        tag.style.visibility = area > tag.offsetWidth + 22 ? 'visible' : 'hidden';
+      });
+    }
+    function select(group, n = 0) {
+      index = group;
+      const { labels, items } = groups[group];
+      const [key, left, right, note] = items[n];
+      groupButtons.forEach((b,i) => b.setAttribute('aria-pressed', i === group));
+      views.forEach((b, i) => {
+        b.textContent = items[i][0];
+        b.setAttribute('aria-pressed', i === n);
+      });
+      one('#error').hidden = true;
+      sides.forEach((el, i) => {
+        el.textContent = labels[i];
+        photos[i].alt = key + ' · ' + labels[i];
+        photos[i].src = source(i === 0 ? left : right);
+      });
+      one('#note').textContent = note;
+      setSplit(50);
+    }
+    photos.forEach(img => img.onerror = () => { one('#error').hidden = false; });
+    groupButtons.forEach((b, i) => b.onclick = () => select(i));
+    views.forEach((b, i) => b.onclick = () => select(index, i));
+    presets.forEach(b => b.onclick = () => setSplit(b.dataset.x));
+    slider.oninput = () => setSplit(slider.value);
+    slider.ondblclick = () => setSplit(50);
+    window.addEventListener('resize', () => setSplit(slider.value));
+    window.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSplit(slider.valueAsNumber + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 5));
+      }
+    });
+    select(0);
+  </script>
+</body>
+</html>

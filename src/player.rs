@@ -13,6 +13,7 @@ enum Control {
     Slider(usize),
     View(usize),
     Motion,
+    Transmission,
     Reset,
     Popup,
     Canvas,
@@ -87,7 +88,11 @@ impl Layout {
                 return Control::Slider(((v - 60.) / 39.2) as usize);
             }
             if v > 262. {
-                return Control::Motion;
+                return if u < 156. {
+                    Control::Transmission
+                } else {
+                    Control::Motion
+                };
             }
             return Control::Popup;
         }
@@ -331,6 +336,7 @@ impl Player {
                 }
             }
             "KeyO" => self.scene.focus = !self.scene.focus,
+            "KeyT" => self.scene.transmission = !self.scene.transmission,
             "Slash" => {
                 self.help = !self.help;
                 self.panel = false;
@@ -466,6 +472,7 @@ impl Player {
             Control::View(i) => return self.key(["", "KeyB", "KeyU", "KeyV", "KeyG", "Slash"][i]),
             Control::Screen => return Action::Fullscreen,
             Control::Motion => self.scene.motion = !self.scene.motion,
+            Control::Transmission => return self.key("KeyT"),
             Control::Reset => self.reset(),
             Control::Canvas if self.panel || self.help => {
                 self.help = false;
@@ -641,6 +648,7 @@ impl Player {
                 (75, 90),
                 (76, 91),
                 (93, 94),
+                (62, 77),
             ]
             .into_iter()
             .enumerate()
@@ -769,24 +777,28 @@ impl Player {
                 );
             }
             b.rect(x + 22., y + 259., 268., 1., 0.5, [1., 1., 1., 0.104]);
-            b.sheet(x + 50., y + 284., 30, TEXT);
-            b.rect(
-                x + 253.,
-                y + 274.,
-                36.,
-                20.,
-                10.,
-                if scene.motion { AMBER } else { SUBTLE },
-            );
-            let thumb = if scene.motion { 272. } else { 256. };
-            b.rect(
-                x + thumb,
-                y + 277.,
-                14.,
-                14.,
-                7.,
-                if scene.motion { GLASS } else { TEXT },
-            );
+            for (offset, label, active) in [(0., 62, scene.transmission), (150., 30, scene.motion)]
+            {
+                let left = x + offset;
+                b.sheet(left + 52., y + 284., label, TEXT);
+                b.rect(
+                    left + 103.,
+                    y + 274.,
+                    36.,
+                    20.,
+                    10.,
+                    if active { AMBER } else { SUBTLE },
+                );
+                let thumb = if active { 122. } else { 106. };
+                b.rect(
+                    left + thumb,
+                    y + 277.,
+                    14.,
+                    14.,
+                    7.,
+                    if active { GLASS } else { TEXT },
+                );
+            }
         }
         b.items
     }
@@ -827,6 +839,35 @@ mod tests {
         assert_eq!(p.gain(), 0.);
         p.key("KeyM");
         assert_eq!(p.gain(), 1.);
+    }
+
+    #[test]
+    fn compare_transmission_on_the_same_frame() {
+        let mut p = Player::new(Scene::default());
+        p.key("Space");
+        p.key("Digit2");
+        p.seek(4.13);
+        let camera = p.scene.camera_at();
+        let audio = p.scene.spatial();
+        let old = p.scene.frame(1920, 1080, false, 16);
+        assert_eq!(old.params.w, 1.);
+        p.key("KeyT");
+        let new = p.scene.frame(1920, 1080, false, 16);
+        assert_eq!(new.params.w, 0.);
+        assert_eq!(old.weather, new.weather);
+        assert_eq!(old.eye, new.eye);
+        p.key("KeyP");
+        p.pointer(p.layout.panel + 120., p.layout.top + 284.);
+        p.down();
+        p.up();
+        assert!(p.scene.transmission);
+        assert!(!p.running());
+        assert_eq!(p.scene.time, 4.13);
+        assert_eq!(p.scene.camera_at(), camera);
+        assert_eq!(p.scene.spatial(), audio);
+        p.key("KeyT");
+        p.key("Digit0");
+        assert!(p.scene.transmission);
     }
 
     #[test]

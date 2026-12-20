@@ -26,8 +26,9 @@ fn blur(p:vec2f,dx:vec2f)->vec4f{
     return blur(q.uv,vec2f(0.,1./f32(textureDimensions(color).y)));
 }
 fn curve(x:vec3f)->vec3f{
-    let c=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14);
-    return clamp(1.055*pow(max(c,vec3f(0.)),vec3f(1./2.4))-.055,vec3f(0.),vec3f(1.));
+    let c=clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),vec3f(0.),vec3f(1.));
+    // Linear sRGB toe keeps the texture of the dark brick and thin stems.
+    return select(1.055*pow(c,vec3f(1./2.4))-.055,12.92*c,c<=vec3f(.0031308));
 }
 fn value(rgb:vec3f)->f32{
     let y=dot(rgb,vec3f(.2126,.7152,.0722));
@@ -60,7 +61,7 @@ fn resolve(uv:vec2f,c:vec3f)->vec3f{
 // Focal distance follows the surface under the centre of the view. Use
 // axial depth, not ray length, so the focus plane stays flat during a pan.
 fn lens(uv:vec2f,centre:vec4f)->vec3f{
-    if frame.params.w==0. || frame.eye.y>1.4 {return centre.rgb;}
+    if frame.eye.w==0. || frame.eye.y>1.4 {return centre.rgb;}
     let z=max(.045,centre.a*dot(ray(uv),frame.front.xyz));
     let focus=clamp(textureSampleLevel(color,smp,vec2f(.5,.545),0.).a,.065,3.);
     let aperture=(1.-smoothstep(.48,1.45,focus))*(1.-smoothstep(.8,1.4,frame.eye.y));
@@ -101,6 +102,13 @@ fn lens(uv:vec2f,centre:vec4f)->vec3f{
     let sample=vec4f(resolve(q.uv,a.rgb),a.a);
     var c=mix(haze(),lens(q.uv,sample),extinction(a.w))+ins+glow*select(.098,.056,day());
     c*=frame.weather.w*select(1.12,.89,day())*(1.-.45*v);
+    // Gentle low-end toe. Preserve small bright areas in otherwise dark
+    // frames, rather than letting their luminance drive the whole exposure.
+    if !day(){
+        let peak=max(c.r,max(c.g,c.b));
+        c*=mix(.662,1.,smoothstep(.003,.097,peak));
+        c+=vec3f(.00048,.00054,.00065);
+    }
     var out=curve(c);
     let noise_value=(hash12(floor(q.pos.xy)+floor(time()*20.))-.5);
     out+=noise_value*.009;

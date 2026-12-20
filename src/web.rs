@@ -139,6 +139,7 @@ impl Night {
             "scale" => c.render_scale = value.clamp(0.45, 1.),
             "view" => c.view(value as usize),
             "focus" => c.scene.focus = value > 0.,
+            "transmission" => c.scene.transmission = value > 0.,
             "day" => c.scene.day = value > 0.,
             "debug" => c.scene.debug = (value as u32).min(5),
             "wet" => c.scene.wet = value.clamp(0., 1.),

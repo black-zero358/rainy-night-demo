@@ -50,10 +50,10 @@ impl Camera {
         const KEYS: [[f32; 7]; 16] = [
             // seconds, x, height, z, yaw, pitch, horizontal field of view
             [0., -0.335, 0.118, 0.206, 28.2, -20.4, 49.],
-            [1.7, -0.262, 0.127, 0.230, 13.2, -21.7, 46.],
-            [3.1, -0.195, 0.136, 0.238, 0., -21.4, 49.],
-            [4.35, 0.038, 0.256, -0.21, 4., -12.8, 64.],
-            [5.6, 0.433, 0.617, -1.17, 3.5, -11., 70.],
+            [2.42, -0.262, 0.127, 0.230, 13.2, -21.7, 46.],
+            [4.32, -0.209, 0.132, 0.234, 4.6, -21.4, 48.],
+            [5.28, 0.031, 0.243, -0.19, 3.9, -13.2, 63.],
+            [5.98, 0.433, 0.617, -1.17, 3.5, -11., 70.],
             [6.62, 0.82, 1.16, -1.46, 12., -12., 74.],
             [7.22, 1.03, 1.38, -1.28, 34., -10., 77.],
             [7.89, 1.35, 1.569, -0.9, 90., -10., 77.],
@@ -130,6 +130,7 @@ pub struct Scene {
     pub debug: u32,
     pub camera: Camera,
     pub focus: bool,
+    pub transmission: bool,
     pub tour: bool,
     pub offset: f32,
     pub lane: f32,
@@ -149,6 +150,7 @@ impl Default for Scene {
             debug: 0,
             camera: Camera::preset(1),
             focus: true,
+            transmission: true,
             tour: false,
             offset: 0.,
             lane: 0.,
@@ -173,9 +175,9 @@ pub(crate) struct Frame {
 }
 pub fn car_at(time: f32, index: usize, lane: f32) -> Vec4 {
     let (x, speed, arrival) = if index == 0 {
-        (4.09, 8.74, 5.57)
+        (4.65, 7.98, 5.97)
     } else {
-        (4.57, 8.32, 8.00)
+        (4.57, 8.32, 8.07)
     };
     let z = ((time - arrival + 10.).rem_euclid(20.) - 10.) * speed;
     // The loop restarts on the far side of the fog bank, outside the avenue.
@@ -228,10 +230,14 @@ impl Scene {
         let sun = vec3(0.48, 0.87, -0.36).normalize();
         let solar = Mat4::orthographic_rh(-27., 27., -27., 27., 1., 100.)
             * Mat4::look_to_rh(anchor + sun * 52., -sun, Vec3::Z);
-        // The walk-through passes behind the tail lights. Open the iris
-        // slowly there to keep the park navigable without changing view 1.
+        // Ease the iris open behind the tail lights and across the loop
+        // seam, before the maple catches the approaching beams. Manual
+        // cameras and material comparisons keep their fixed exposure.
         let dark = if self.tour && !self.day {
-            ((self.time - 9.) * PI / 11.).clamp(0., PI).sin().powi(2)
+            let park = ((self.time - 9.) * PI / 11.).clamp(0., PI).sin().powi(2);
+            let t = (self.time + 2.8).rem_euclid(DURATION);
+            let close = (t * PI / 6.4).min(PI).sin().powi(2);
+            park + 1.12 * close
         } else {
             0.
         };
@@ -239,7 +245,8 @@ impl Scene {
             vp,
             solar,
             mirror,
-            eye: c.eye.extend(c.fov),
+            // Eye.w selects lens focus. Params.w scales leaf transmission.
+            eye: c.eye.extend(self.focus as u8 as f32),
             front: f.extend(self.time),
             right: r.extend(tx),
             up: u.extend(ty),
@@ -262,7 +269,7 @@ impl Scene {
                 steps as f32,
             ),
             cars: self.cars(),
-            params: vec4(sun.x, sun.y, sun.z, if self.focus { 1. } else { 0. }),
+            params: sun.extend(self.transmission as u8 as f32),
         }
     }
 }
@@ -330,7 +337,7 @@ mod tests {
     #[test]
     fn ears_follow_view() {
         let mut s = Scene {
-            time: 5.57,
+            time: 5.97,
             motion: false,
             ..Default::default()
         };
@@ -354,5 +361,8 @@ mod tests {
             old = c;
         }
         assert_eq!(old, Camera::tour(0.));
+        let hero = Camera::tour(4.28);
+        let leaf = vec3(-0.20, 0.015, -0.034);
+        assert!(hero.axes().2.dot((leaf - hero.eye).normalize()) > 0.99);
     }
 }
